@@ -1,5 +1,18 @@
 # Progress (newest first)
 
+## 2026-11-03 (night) — PPI pictures and accuracy scorecard (lab)
+
+- Bench now passes per-target name, bow, position, speed (`"name"`, `"speed_mps"`);
+  old scenes unchanged (checked). `tools/extensions_ppi.py` -> results/extensions_2026-11/ppi/.
+- Bench trihedral opens towards its stern quarter: use aspect 135 to face the radar.
+- SURF (R_eff 1) is tens of dB too faint for corner reflectors (0.5 m trihedral
+  ideal 42 dBsm).
+- `tools/evaluate.py` -> results/accuracy_2026-11/: 11 combinations scored vs
+  windfarm towers, fog ship, point response, runtime. SURF is the big step (tower
+  RMS 29 -> 12 dB, slope -16 -> -10); calm-sea multipath best addition (RMS 9.0,
+  +11 dB at 900 m); ship still 23 dB too faint in every combination; coherent
+  6x slower. Details in summary.md there.
+
 ## 2026-11-03 (evening) — lab synced with src
 
 - Lab copy differed from pre-extension src only by the code src deleted on
