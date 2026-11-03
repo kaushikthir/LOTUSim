@@ -115,6 +115,7 @@ public:
             hit.objectName = box.name;
             hit.modelName = box.name;
             hit.velocity = box.velocity;
+            hit.modelForward = box.knownBow ? toWorld(Vec3{0.0, 0.0, -1.0}) : Vec3{};
         }
 
         return found;

@@ -131,6 +131,32 @@ FmcwRadarConfig loadRadarConfig(const std::string& filename)
         assumptions.value("surf_reflectance", config.surfReflectance);
 
     // ========================================================
+    // ASPECT RCS (EXT-ASPECT)
+    // ========================================================
+
+    if (j.contains("aspect_rcs")) {
+        const auto& aspect = j.at("aspect_rcs");
+
+        const auto readTable = [](const nlohmann::json& rows) {
+            AspectRcsConfig::Table table;
+            for (const auto& row : rows) {
+                table.emplace_back(row.at(0).get<double>(), row.at(1).get<double>());
+            }
+            return table;
+        };
+
+        if (aspect.contains("default")) {
+            config.aspectRcs.defaultTable = readTable(aspect.at("default"));
+        }
+
+        if (aspect.contains("models")) {
+            for (const auto& item : aspect.at("models").items()) {
+                config.aspectRcs.models[item.key()] = readTable(item.value());
+            }
+        }
+    }
+
+    // ========================================================
     // WEATHER (EXT-WEATHER)
     // ========================================================
 

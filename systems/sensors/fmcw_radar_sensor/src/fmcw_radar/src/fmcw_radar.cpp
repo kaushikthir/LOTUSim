@@ -1,6 +1,7 @@
 #include "fmcw_radar/fmcw_radar.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <fmcw_radar/config/ConfigLoader.hpp>
 #include <fmcw_radar/config/ConfigValidation.hpp>
 #include <fmcw_radar/factory/ModelFactory.hpp>
@@ -25,6 +26,37 @@ double millisecondsSince(Clock::time_point start)
 {
     return std::chrono::duration<double, std::milli>(Clock::now() - start)
         .count();
+}
+
+/*
+ * w_i <- w_i / sum of w_j over the contributions from the same object
+ * (objects[i]). A handful of objects per azimuth, so a flat list.
+ */
+void normaliseWeightsPerObject(
+    std::vector<RangeContribution>& contributions,
+    const std::vector<std::int64_t>& objects,
+    std::vector<std::pair<std::int64_t, double>>& sums)
+{
+    sums.clear();
+
+    const auto sumFor = [&sums](std::int64_t object) -> double& {
+        for (auto& entry : sums) {
+            if (entry.first == object) {
+                return entry.second;
+            }
+        }
+        return sums.emplace_back(object, 0.0).second;
+    };
+
+    for (std::size_t i = 0; i < contributions.size(); ++i) {
+        sumFor(objects[i]) += contributions[i].sampleWeight;
+    }
+
+    for (std::size_t i = 0; i < contributions.size(); ++i) {
+        const double total = sumFor(objects[i]);
+        contributions[i].sampleWeight =
+            total > 0.0 ? contributions[i].sampleWeight / total : 0.0;
+    }
 }
 
 }  // namespace
@@ -148,6 +180,14 @@ RadarFrame FmcwRadar::scanAzimuths(
     const bool areaDensity = scattering_->isAreaDensity();
 
     /*
+     * EXT-ASPECT: whole-target RCS, shared by w_i / sum w_j over the rays
+     * that hit the same object in this azimuth (lit review eq. 5.18).
+     */
+    const bool perTarget = scattering_->isPerTarget();
+    std::vector<std::int64_t> contributionObjects;
+    std::vector<std::pair<std::int64_t, double>> objectWeights;
+
+    /*
      * First generate the whole radar scan.
      *
      * This lets an accelerated scene backend process all rays
@@ -224,6 +264,7 @@ RadarFrame FmcwRadar::scanAzimuths(
         stageStart = Clock::now();
 
         rangeContributions.clear();
+        contributionObjects.clear();
 
         const std::size_t local = azimuthIndex - firstAzimuth;
         const std::vector<BeamSample>& beamSamples =
@@ -256,10 +297,19 @@ RadarFrame FmcwRadar::scanAzimuths(
                     rangeContributions.back().rangeOffsetM = doppler_->offsetM(
                         traceResult.surfaceHit.velocity, ray.direction);
                 }
+
+                if (perTarget) {
+                    contributionObjects.push_back(traceResult.surfaceHit.objectId);
+                }
             }
 
 
             ++rayIndex;
+        }
+
+        if (perTarget) {
+            normaliseWeightsPerObject(
+                rangeContributions, contributionObjects, objectWeights);
         }
 
         frame.timing.hitCount += rangeContributions.size();

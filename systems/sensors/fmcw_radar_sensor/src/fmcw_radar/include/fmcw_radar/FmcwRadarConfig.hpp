@@ -2,8 +2,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace fmcw_radar {
 
@@ -101,6 +104,25 @@ struct WeatherConfig {
     // M = liquid water [g/m^3] (~0.05 moderate fog, ~0.5 thick fog).
     double fogLiquidWaterGM3{0.0};
     double fogTemperatureC{15.0};
+};
+
+struct AspectRcsConfig {
+    /*
+     * EXT-ASPECT (lit review Sec. 5.3, eqs. 5.17-5.18; Li et al. 2025):
+     * one RCS per vessel from a table sigma(psi). psi is the horizontal
+     * angle between the vessel's bow and the direction from the vessel
+     * to the radar, 0 (bow-on) .. 180 deg (stern-on), linear
+     * interpolation between table rows, clamped at the ends.
+     */
+    using Table = std::vector<std::pair<double, double>>;  // {deg, m^2}
+
+    // Used for any model not listed in `models`. PLACEHOLDER, not
+    // calibrated: a flat 100 m^2.
+    Table defaultTable{{0.0, 100.0}, {180.0, 100.0}};
+
+    // Per model: matched to the Gazebo model (instance) name first, then
+    // to the asset name the adapter reads from the visual mesh path.
+    std::map<std::string, Table> models;
 };
 
 struct DopplerConfig {
@@ -279,10 +301,15 @@ struct FmcwRadarConfig {
      *                  i.e. reflectivity per unit area, strongest where
      *                  the surface faces the radar
      * "constant_rcs"   every ray carries w_i * constant_rcs_m2 (spec V0)
+     * "aspect_rcs"     EXT-ASPECT: one sigma(psi) per vessel (aspectRcs),
+     *                  shared over the vessel's rays; an alternative to
+     *                  "surf", never combined with it
      */
     std::string scatteringModel{"constant_rcs"};
 
     double constantRcsM2{10.0};
+
+    AspectRcsConfig aspectRcs;
 
     // ========================================================
     // PROPAGATION

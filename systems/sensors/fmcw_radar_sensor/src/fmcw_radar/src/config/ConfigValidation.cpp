@@ -1,4 +1,5 @@
 #include <fmcw_radar/config/ConfigValidation.hpp>
+#include <fmcw_radar/scattering/AspectRcsScatter.hpp>
 #include <stdexcept>
 #include <string>
 
@@ -98,6 +99,24 @@ FmcwRadarConfig resolveAndValidate(const FmcwRadarConfig& config)
                 resolved.surfExponent >= 0.0 && resolved.surfReflectance >= 0.0,
             "surf_diffuse, surf_specular, surf_exponent and surf_reflectance "
             "must not be negative");
+    }
+
+    require(
+        resolved.scatteringModel == "surf" || resolved.scatteringModel == "constant_rcs" ||
+            resolved.scatteringModel == "aspect_rcs",
+        "unknown scattering_model \"" + resolved.scatteringModel +
+            "\" (expected \"surf\", \"constant_rcs\" or \"aspect_rcs\"); "
+            "surface response and aspect RCS are alternatives, never combined");
+
+    if (resolved.scatteringModel == "aspect_rcs") {
+        try {
+            AspectRcsScatter::validate(resolved.aspectRcs.defaultTable, "default");
+            for (const auto& [name, table] : resolved.aspectRcs.models) {
+                AspectRcsScatter::validate(table, name);
+            }
+        } catch (const std::invalid_argument& error) {
+            require(false, error.what());
+        }
     }
 
     if (resolved.weather.enabled) {

@@ -18,6 +18,7 @@
 #include "fmcw_radar/fmcw_radar.hpp"
 #include "fmcw_radar/propagation/AtmosphericPropagation.hpp"
 #include "fmcw_radar/propagation/FreeSpacePropagation.hpp"
+#include "fmcw_radar/scattering/AspectRcsScatter.hpp"
 #include "fmcw_radar/signal/DopplerRangeBias.hpp"
 
 namespace {
@@ -245,6 +246,142 @@ TEST(ConfigValidation, RejectsInvalidDoppler)
 
     bad = dopplerConfig("up");
     bad.doppler.chirpDurationS = 0.0;
+    EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
+}
+
+// ------------------------------------------------------------
+// EXT-ASPECT
+// ------------------------------------------------------------
+
+const AspectRcsConfig::Table kShipTable{{0.0, 10.0}, {90.0, 1000.0}, {180.0, 100.0}};
+
+FmcwRadarConfig aspectConfig(const AspectRcsConfig::Table& table)
+{
+    FmcwRadarConfig config = mas10Config();
+    config.scatteringModel = "aspect_rcs";
+    config.aspectRcs.defaultTable = table;
+    return config;
+}
+
+// Cube of side `side` [m] at boresight, front face at `rangeM`, turned yaw.
+Box cubeAt(double rangeM, double side, double yawRad, std::int64_t id = 1)
+{
+    return {{0.0, 0.0, -(rangeM + side / 2)}, {side / 2, side / 2, side / 2},
+            yawRad, id, "ship"};
+}
+
+TEST(AspectRcs, AspectAngleTableAndMean)
+{
+    const Vec3 towardsRadar{0.0, 0.0, 1.0};
+    EXPECT_NEAR(AspectRcsScatter::aspectDeg({0.0, 0.0, 1.0}, towardsRadar), 0.0, 1e-9);
+    EXPECT_NEAR(AspectRcsScatter::aspectDeg({0.0, 0.0, -1.0}, towardsRadar), 180.0, 1e-9);
+    EXPECT_NEAR(AspectRcsScatter::aspectDeg({1.0, 0.3, 0.0}, towardsRadar), 90.0, 1e-9);
+    EXPECT_LT(AspectRcsScatter::aspectDeg({0.0, 1.0, 0.0}, towardsRadar), 0.0);
+
+    EXPECT_DOUBLE_EQ(AspectRcsScatter::interpolate(kShipTable, 45.0), 505.0);
+    EXPECT_DOUBLE_EQ(AspectRcsScatter::interpolate(kShipTable, 135.0), 550.0);
+    EXPECT_DOUBLE_EQ(AspectRcsScatter::interpolate({{30.0, 5.0}, {60.0, 7.0}}, 10.0), 5.0);
+
+    // (10 + 1000) / 2 * 90 + (1000 + 100) / 2 * 90, over 180 deg.
+    EXPECT_DOUBLE_EQ(AspectRcsScatter::mean(kShipTable), 527.5);
+}
+
+TEST(AspectRcs, VesselPowerIndependentOfRayCount)
+{
+    FmcwRadarConfig few = aspectConfig({{0.0, 100.0}, {180.0, 100.0}});
+    few.targetRaySpacingM = 0.4;
+
+    FmcwRadarConfig many = few;
+    many.targetRaySpacingM = 0.01;
+    many.maxTargetedRaysPerAzimuth = 100000;
+
+    const Box cube = cubeAt(400.0, 1.0, 0.0);
+    const RadarFrame a = scanBoresight(few, {cube});
+    const RadarFrame b = scanBoresight(many, {cube});
+
+    EXPECT_LE(a.timing.hitCount, 20u);
+    EXPECT_GE(b.timing.hitCount, 5000u);
+    EXPECT_NEAR(framePower(a) / framePower(b), 1.0, 0.01);
+
+    // Radar equation for a 100 m^2 point target at 400 m on boresight.
+    const double lambda = 299792458.0 / 76.5e9;
+    const double expected = few.transmitPowerW * few.boresightGainLinear *
+                            few.boresightGainLinear * lambda * lambda * 100.0 /
+                            (std::pow(4.0 * M_PI, 3) * std::pow(400.0, 4));
+    EXPECT_NEAR(framePower(b) / expected, 1.0, 0.02);
+}
+
+TEST(AspectRcs, PowerFollowsTheTable)
+{
+    const FmcwRadarConfig config = aspectConfig(kShipTable);
+
+    // yaw theta puts the bow at aspect psi = 180 - theta (deg).
+    const auto power = [&config](double psiDeg) {
+        const double yaw = (180.0 - psiDeg) * M_PI / 180.0;
+        return framePower(scanBoresight(config, {cubeAt(400.0, 0.5, yaw)}));
+    };
+
+    const double side = power(90.0);
+    EXPECT_NEAR(power(0.0) / side, 10.0 / 1000.0, 0.01 * 0.01);
+    EXPECT_NEAR(power(45.0) / side, 505.0 / 1000.0, 0.01 * 0.505);
+    EXPECT_NEAR(power(180.0) / side, 100.0 / 1000.0, 0.01 * 0.1);
+}
+
+TEST(AspectRcs, UnknownBowUsesTheTableMean)
+{
+    Box unknown = cubeAt(400.0, 0.5, 0.3);
+    unknown.knownBow = false;
+
+    const double withMean =
+        framePower(scanBoresight(aspectConfig({{0.0, 527.5}, {180.0, 527.5}}), {unknown}));
+    const double fromTable = framePower(scanBoresight(aspectConfig(kShipTable), {unknown}));
+
+    EXPECT_NEAR(fromTable / withMean, 1.0, 1e-12);
+}
+
+TEST(AspectRcs, EachVesselKeepsItsOwnRcs)
+{
+    const FmcwRadarConfig config = aspectConfig({{0.0, 100.0}, {180.0, 100.0}});
+
+    Box left = cubeAt(400.0, 0.5, 0.0, 1);
+    Box right = left;
+    left.centre.x = -0.6;
+    right.centre.x = 0.6;
+    right.objectId = 2;
+
+    const double one = framePower(scanBoresight(config, {left}));
+    const double two = framePower(scanBoresight(config, {left, right}));
+    EXPECT_NEAR(two / one, 2.0, 0.02);
+
+    // Same object id: one vessel, one RCS.
+    right.objectId = 1;
+    EXPECT_NEAR(framePower(scanBoresight(config, {left, right})) / one, 1.0, 0.01);
+}
+
+TEST(AspectRcs, PerModelTableByName)
+{
+    FmcwRadarConfig config = aspectConfig({{0.0, 100.0}, {180.0, 100.0}});
+    const double byDefault = framePower(scanBoresight(config, {cubeAt(400.0, 0.5, 0.0)}));
+
+    config.aspectRcs.models["ship"] = {{0.0, 1000.0}, {180.0, 1000.0}};
+    const double named = framePower(scanBoresight(config, {cubeAt(400.0, 0.5, 0.0)}));
+
+    EXPECT_NEAR(named / byDefault, 10.0, 1e-9);
+}
+
+TEST(ConfigValidation, RejectsInvalidAspectRcs)
+{
+    FmcwRadarConfig bad = aspectConfig({{90.0, 100.0}, {0.0, 100.0}});
+    EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
+
+    bad = aspectConfig({{0.0, -1.0}});
+    EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
+
+    bad = aspectConfig({});
+    EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
+
+    bad = mas10Config();
+    bad.scatteringModel = "surf_and_aspect";
     EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
 }
 

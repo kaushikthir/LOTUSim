@@ -68,6 +68,9 @@ before they were added (checked by `test/test_regression.cpp`).
 | `weather.rain_k` / `rain_alpha` | 1.1253 / 0.7188 | rain law k·R^α at 76.5 GHz (ITU-R P.838-3) | H as given; V 1.1208 / 0.7082 | same |
 | `weather.fog_liquid_water_g_m3` | 0 | fog water content | g/m³; 0.05 moderate, 0.5 thick | same |
 | `weather.fog_temperature_c` | 15 | fog temperature (ITU-R P.840) | −40…50 °C | same |
+| `scattering_model: aspect_rcs` | (`surf`) | one RCS per vessel from its viewing angle, shared over its rays (EXT-ASPECT); replaces `surf`, never combined | `surf`, `constant_rcs`, `aspect_rcs` | `scattering/AspectRcsScatter.cpp`, `fmcw_radar.cpp` |
+| `aspect_rcs.default` | 100 m² flat | σ(ψ) table [[deg, m²], …] for unlisted models; **placeholder** | 0 = bow-on, 180 = stern-on | `scattering/AspectRcsScatter.cpp` |
+| `aspect_rcs.models` | {} | per-model tables, by Gazebo model name, then asset name; make one with `radar_lab/aspect_tool` | | same |
 | `doppler.enabled` | false | moving targets shift in range: ΔR = f_c·v_r·T/B (EXT-DOPPLER) | true/false | `signal/DopplerRangeBias.cpp`, `fmcw_radar.cpp`; velocity from *adapter* |
 | `doppler.sweep` | `up` | chirp direction (MAS10 unknown) | `up` (away = farther), `down`, `triangle` (no shift) | `signal/DopplerRangeBias.cpp` |
 | `doppler.chirp_duration_s` | 0.00125 | chirp length T (MAS10 unknown; upper bound) | s | same |

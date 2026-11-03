@@ -62,6 +62,12 @@ struct SurfaceHit {
      * frame [m/s] (EXT-DOPPLER). 0 when the scene does not know it.
      */
     Vec3 velocity;
+
+    /*
+     * Unit bow direction of the hit model in the radar frame
+     * (EXT-ASPECT). 0 when the scene does not know it.
+     */
+    Vec3 modelForward;
 };
 /*
  * Result for one ray in a batched scene query.

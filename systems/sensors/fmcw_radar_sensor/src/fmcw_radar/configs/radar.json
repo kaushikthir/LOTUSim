@@ -24,12 +24,19 @@
     "simulation_assumptions": {
         "transmit_power_w": 3.8e-4,             // response/RadarReturnModel.cpp
         "boresight_gain_linear": 1047.0,        // response/RadarReturnModel.cpp
-        "scattering_model": "surf",             // [surf | constant_rcs]  scattering/SurfScatter.cpp, scattering/ConstantRcsScatter.cpp
+        "scattering_model": "surf",             // [surf | constant_rcs | aspect_rcs]  scattering/SurfScatter.cpp, scattering/ConstantRcsScatter.cpp, scattering/AspectRcsScatter.cpp
         "constant_rcs_m2": 10.0,                // scattering/ConstantRcsScatter.cpp
         "surf_diffuse": 0.05,                   // scattering/SurfScatter.cpp
         "surf_specular": 1.0,                   // scattering/SurfScatter.cpp
         "surf_exponent": 32.0,                  // scattering/SurfScatter.cpp
         "surf_reflectance": 1.0                 // scattering/SurfScatter.cpp
+    },
+
+    "aspect_rcs": {                             // EXT-ASPECT, module M2.1 (target); used only with scattering_model "aspect_rcs"
+        // [[aspect deg, RCS m2], ...]; 0 = bow towards the radar, 180 = stern.
+        // PLACEHOLDER, not calibrated. Per-model tables: radar_lab/aspect_tool.
+        "default": [[0, 100], [180, 100]],      // scattering/AspectRcsScatter.cpp
+        "models": {}                            // {"<Gazebo model name or asset name>": [[deg, m2], ...]}
     },
 
     "weather": {                                // EXT-WEATHER, module M2.2 (path)

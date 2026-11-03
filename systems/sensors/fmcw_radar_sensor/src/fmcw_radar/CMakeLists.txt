@@ -61,6 +61,7 @@ add_library(
 
     src/scattering/ConstantRcsScatter.cpp
     src/scattering/SurfScatter.cpp
+    src/scattering/AspectRcsScatter.cpp
 
     src/sampling/GridBeamSampler.cpp
     src/sampling/TargetedSampler.cpp

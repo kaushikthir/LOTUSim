@@ -9,6 +9,7 @@
 #include <fmcw_radar/propagation/AtmosphericPropagation.hpp>
 #include <fmcw_radar/propagation/FreeSpacePropagation.hpp>
 #include <fmcw_radar/sampling/GridBeamSampler.hpp>
+#include <fmcw_radar/scattering/AspectRcsScatter.hpp>
 #include <fmcw_radar/scattering/ConstantRcsScatter.hpp>
 #include <fmcw_radar/scattering/SurfScatter.hpp>
 #include <fmcw_radar/signal/FmcwRangeProcessor.hpp>
@@ -55,6 +56,10 @@ std::unique_ptr<IScatterModel> makeScatterModel(const FmcwRadarConfig& config)
 
     if (config.scatteringModel == "constant_rcs") {
         return std::make_unique<ConstantRcsScatter>(config.constantRcsM2);
+    }
+
+    if (config.scatteringModel == "aspect_rcs") {
+        return std::make_unique<AspectRcsScatter>(config.aspectRcs);
     }
 
     throw std::runtime_error(
