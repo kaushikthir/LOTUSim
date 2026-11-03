@@ -36,6 +36,7 @@ add_library(
     src/fmcw_radar.cpp
 
     src/config/ConfigLoader.cpp
+    src/config/ConfigValidation.cpp
 
     src/math/RadarMath.cpp
 
@@ -47,20 +48,25 @@ add_library(
     src/response/RadarReturnModel.cpp
 
     src/output/RangeBinner.cpp
+    src/output/DirectRangeMeasurement.cpp
 
     src/signal/FmcwRangeProcessor.cpp
 
-    src/debug/DebugRecorder.cpp
 
-    src/antenna/SincAntennaPattern.cpp
+    src/antenna/TabulatedAntennaPattern.cpp
 
     src/propagation/FreeSpacePropagation.cpp
 
     src/scattering/ConstantRcsScatter.cpp
+    src/scattering/SurfScatter.cpp
 
     src/sampling/GridBeamSampler.cpp
+    src/sampling/TargetedSampler.cpp
 
     src/noise/NoNoise.cpp
+    src/noise/ThermalNoise.cpp
+    src/clutter/SeaClutter.cpp
+    src/output/IntensityMapping.cpp
 )
 
 

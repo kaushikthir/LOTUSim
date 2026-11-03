@@ -18,6 +18,11 @@ GridBeamSampler::GridBeamSampler(
 
     samples_.reserve(horizontalSamples * verticalSamples);
 
+    const double azimuthStepRad =
+        2.0 * horizontalHalfSpanRad / static_cast<double>(horizontalSamples);
+    const double elevationStepRad =
+        2.0 * verticalHalfSpanRad / static_cast<double>(verticalSamples);
+
     double totalWeight = 0.0;
 
     for (std::size_t y = 0; y < verticalSamples; ++y) {
@@ -36,7 +41,11 @@ GridBeamSampler::GridBeamSampler(
 
             const double weight = std::max(0.0, std::cos(elevation));
 
-            samples_.push_back({azimuth, elevation, weight});
+            samples_.push_back(
+                {azimuth,
+                 elevation,
+                 weight,
+                 azimuthStepRad * elevationStepRad * weight});
 
             totalWeight += weight;
         }

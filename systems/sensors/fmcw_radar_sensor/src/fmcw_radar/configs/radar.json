@@ -1,0 +1,90 @@
+// Every FMCW radar reads this file at spawn. Edit, save, respawn; no rebuild.
+// Comments name the file each setting directly affects, relative to
+// fmcw_radar/src/ unless marked [adapter] (fmcw_radar_sensor.cpp) or
+// [PPI] (fmcw_radar_marine_ppi.cpp). [a | b] = the options; the first is the
+// current one. Refused: coherent without phase, max with a psf, mas10_measured
+// with coherent, constant antenna with spans over 0.9 / 8. Details: README.md.
+{
+    "name": "MAS10 V0 + EXT-ANT + measured PSF + EXT-SURF, targeted rays",  // [adapter] start-up log
+
+    "sensor": {
+        "carrier_frequency_hz": 76500000000.0,  // response/RadarReturnModel.cpp
+        "max_range_m": 1000.0,                  // scan/BeamGeometry.cpp, output/RangeBinner.cpp, response/RadarReturnModel.cpp
+        "range_bin_size_m": 0.155,              // output/RangeBinner.cpp, signal/FmcwRangeProcessor.cpp
+        "azimuth_count": 400,                   // scan/ScanController.cpp, [adapter] scheduling
+        "rotation_rate_hz": 2.0                 // scan/ScanController.cpp, [adapter] scheduling
+    },
+
+    "antenna": {
+        "model": "mas10_estimated",             // [mas10_estimated | constant]  antenna/TabulatedAntennaPattern.cpp, antenna/ConstantAntennaPattern.hpp
+        "horizontal_beamwidth_deg": 1.8,        // config/ConfigValidation.cpp (constant antenna only), clutter/SeaClutter.cpp
+        "vertical_beamwidth_deg": 16.0          // config/ConfigValidation.cpp (constant antenna only)
+    },
+
+    "simulation_assumptions": {
+        "transmit_power_w": 3.8e-4,             // response/RadarReturnModel.cpp
+        "boresight_gain_linear": 1047.0,        // response/RadarReturnModel.cpp
+        "scattering_model": "surf",             // [surf | constant_rcs]  scattering/SurfScatter.cpp, scattering/ConstantRcsScatter.cpp
+        "constant_rcs_m2": 10.0,                // scattering/ConstantRcsScatter.cpp
+        "surf_diffuse": 0.05,                   // scattering/SurfScatter.cpp
+        "surf_specular": 1.0,                   // scattering/SurfScatter.cpp
+        "surf_exponent": 32.0,                  // scattering/SurfScatter.cpp
+        "surf_reflectance": 1.0                 // scattering/SurfScatter.cpp
+    },
+
+    "numerical_sampling": {
+        "horizontal_half_span_deg": 2.7,        // sampling/GridBeamSampler.cpp, sampling/TargetedSampler.cpp
+        "vertical_half_span_deg": 8.0,          // sampling/GridBeamSampler.cpp, sampling/TargetedSampler.cpp
+        "horizontal_samples": 55,               // sampling/GridBeamSampler.cpp
+        "vertical_samples": 81,                 // sampling/GridBeamSampler.cpp
+        "mode": "targeted",                     // [targeted | grid]  fmcw_radar.cpp
+        "target_ray_spacing_m": 0.1,            // sampling/TargetedSampler.cpp
+        "max_rays_per_azimuth": 10000           // sampling/TargetedSampler.cpp
+    },
+
+    "measurement": {
+        "model": "direct",                      // [direct | fmcw_hann_coherent (= phase + coherent + hann)]  config/ConfigValidation.cpp
+        "phase": false,                         // [false | true]  signal/FmcwRangeProcessor.cpp
+        "accumulation": "sum",                  // [sum | max | coherent]  signal/FmcwRangeProcessor.cpp
+        "psf": "mas10_measured"                 // [mas10_measured | hann | none]  signal/FmcwRangeProcessor.cpp, signal/MeasuredRangePsf.hpp
+    },
+
+    "noise": {
+        "model": "none",                        // [none | thermal]  noise/ThermalNoise.cpp, [PPI] noise threshold
+        "seed": 1,                              // noise/ThermalNoise.cpp
+        "parameters": {
+            "power_w": 5.2e-19,                 // noise/ThermalNoise.cpp
+            "temperature_offset_db": 0.0        // noise/ThermalNoise.cpp
+        }
+    },
+
+    "clutter": {
+        "model": "none",                        // [none | sea_git]  clutter/SeaClutter.cpp (all keys below too)
+        "sea_state": 3,                         // [1 .. 6]
+        "polarisation": "H",                    // [H | V]
+        "wind_from_deg": 0.0,
+        "distribution": "k",                    // [k | rayleigh]
+        "k_shape": 0.5,
+        "texture_cell_m": 10.0,
+        "texture_drift_mps": 3.0,
+        "sigma0_offset_db": 0.0,
+        "sea_surface_z_m": 0.0,                 // also [adapter] radar height
+        "seed": 2
+    },
+
+    "intensity_mapping": {
+        "db_per_count": 0.5,                    // output/IntensityMapping.cpp, [PPI]
+        "db_offset": -192.0                     // output/IntensityMapping.cpp, [PPI]
+    },
+
+    "waveform": {
+        "model": "linear_fmcw",                 // [linear_fmcw]  signal/FmcwRangeProcessor.cpp, psf "hann" only (all keys)
+        "bandwidth_hz": 967072445.1612903,
+        "chirp_duration_s": 0.0001,
+        "adc_sample_count": 8192,
+        "fft_size": 8192,
+        "window": "hann_periodic",              // [hann_periodic]
+        "response_floor_db": -60.0,
+        "maximum_response_half_width_bins": 32
+    }
+}

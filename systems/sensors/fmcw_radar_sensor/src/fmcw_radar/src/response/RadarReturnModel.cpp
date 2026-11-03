@@ -32,7 +32,8 @@ RadarReturnModel::RadarReturnModel(
 double RadarReturnModel::calculate(
     const Ray& ray,
     const SurfaceHit& hit,
-    double antennaGain) const
+    double antennaGain,
+    double sampleSolidAngleSr) const
 {
     const double range = hit.distanceM;
 
@@ -51,10 +52,12 @@ double RadarReturnModel::calculate(
      * Target scattering.
      */
     const double rcs = scattering_.radarCrossSectionM2(
-        hit,
-        ray.direction,
-        -ray.direction,
-        config_.carrierFrequencyHz);
+        {hit,
+         ray.direction,
+         -ray.direction,
+         config_.carrierFrequencyHz,
+         range,
+         sampleSolidAngleSr});
 
     /*
      * Return propagation.

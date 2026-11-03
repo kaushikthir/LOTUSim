@@ -363,7 +363,7 @@ class ThreeShipCrossing(Node):
 
         radar_topic = (
             f"/{BLUE_NAME}/"
-            "mas10_fmcw_radar/returns"
+            "mas10_fmcw_radar/azimuths"
         )
 
         command = [

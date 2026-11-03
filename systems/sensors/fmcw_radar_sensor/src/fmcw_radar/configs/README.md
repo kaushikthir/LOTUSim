@@ -1,0 +1,70 @@
+# radar.json — what each setting does
+
+Every FMCW radar reads `radar.json` (this folder) when it spawns. Edit, save,
+respawn the vessel; no rebuild. The start-up log prints the `name` and every
+loaded setting. Bad combinations are refused with `Invalid radar config: ...`.
+
+To try a config without editing this one: `export FMCW_RADAR_CONFIG=/path/to/test.json`.
+
+"Used in" paths are relative to `fmcw_radar_sensor/src/fmcw_radar/src/`
+unless marked *adapter* (`fmcw_radar_sensor.cpp`) or *PPI*
+(`fmcw_radar_marine_ppi.cpp`). Every key is also read by `config/ConfigLoader.cpp`
+and checked by `config/ConfigValidation.cpp`.
+
+## Things you might change
+
+| Key | Current | What it does | Options | Used in |
+|---|---|---|---|---|
+| `name` | — | label shown in the log | any text | *adapter* |
+| `antenna.model` | `mas10_estimated` | beam shape | `constant` (V0), `mas10_estimated` | `antenna/TabulatedAntennaPattern.cpp` |
+| `scattering_model` | `surf` | how strongly a hit reflects | `constant_rcs` (V0), `surf` | `scattering/SurfScatter.cpp`, `scattering/ConstantRcsScatter.cpp` |
+| `surf_reflectance` | 1.0 | overall target brightness (not calibrated) | > 0; 10 = 10× brighter | `scattering/SurfScatter.cpp` |
+| `surf_exponent` | 32 | narrowness of the face-on reflection | ≥ 0 | `scattering/SurfScatter.cpp` |
+| `surf_diffuse` | 0.05 | weak glow from any angle (guess) | ≥ 0 | `scattering/SurfScatter.cpp` |
+| `surf_specular` | 1.0 | strength of the face-on reflection | ≥ 0 | `scattering/SurfScatter.cpp` |
+| `constant_rcs_m2` | 10 | target size for `constant_rcs` only | m² | `scattering/ConstantRcsScatter.cpp` |
+| `numerical_sampling.mode` | `targeted` | where rays go | `grid`, `targeted` | `fmcw_radar.cpp`, `sampling/TargetedSampler.cpp` |
+| `target_ray_spacing_m` | 0.1 | ray spacing on each target (targeted) | larger = faster, rougher | `sampling/TargetedSampler.cpp` |
+| `max_rays_per_azimuth` | 10000 | ray budget (targeted) | > 0 | `sampling/TargetedSampler.cpp` |
+| `measurement.psf` | `mas10_measured` | range smear | `none`, `hann`, `mas10_measured` | `signal/FmcwRangeProcessor.cpp`, `signal/MeasuredRangePsf.hpp` |
+| `measurement.accumulation` | `sum` | how returns in a cell combine | `sum`, `max`, `coherent` | `signal/FmcwRangeProcessor.cpp`, `output/DirectRangeMeasurement.cpp` |
+| `measurement.phase` | false | keep wave phase (needed by `coherent`) | true/false | `signal/FmcwRangeProcessor.cpp` |
+| `measurement.model` | `direct` | `fmcw_hann_coherent` = phase + coherent + hann | `direct`, `fmcw_hann_coherent` | `config/ConfigValidation.cpp` |
+| `noise.model` | `none` | receiver noise | `none`, `thermal` | `noise/ThermalNoise.cpp`; level also used by *PPI* |
+| `noise.parameters.power_w` | 5.2e-19 | mean noise per cell (fitted to datasheet SNR) | W | `noise/ThermalNoise.cpp` |
+| `noise.parameters.temperature_offset_db` | 0 | noise shift; ±2 covers −20…55 °C | dB | `noise/ThermalNoise.cpp` |
+| `noise.seed` | 1 | random seed (repeatable runs) | integer | `noise/ThermalNoise.cpp` |
+| `clutter.model` | `none` | sea clutter | `none`, `sea_git` | `clutter/SeaClutter.cpp` |
+| `intensity_mapping.db_offset` | −192 | power at count 0 (shifts display level) | dBW | `output/IntensityMapping.cpp`, *PPI* |
+
+## Leave as is (MAS10 hardware or measured)
+
+| Key | Current | What it is | Used in |
+|---|---|---|---|
+| `sensor.carrier_frequency_hz` | 76.5e9 | radio frequency | `response/RadarReturnModel.cpp`, `signal/FmcwRangeProcessor.cpp` |
+| `sensor.max_range_m` | 1000 | longest range | `scan/BeamGeometry.cpp`, `output/RangeBinner.cpp`, *adapter* |
+| `sensor.range_bin_size_m` | 0.155 | range cell (measured) | `output/RangeBinner.cpp`, `signal/FmcwRangeProcessor.cpp` |
+| `sensor.azimuth_count` | 400 | look directions per turn (measured) | `scan/ScanController.cpp`, *adapter* |
+| `sensor.rotation_rate_hz` | 2 | turns per second (measured) | `scan/ScanController.cpp`, *adapter* |
+| `transmit_power_w` | 3.8e-4 | Pt = datasheet EIRP / G | `response/RadarReturnModel.cpp` |
+| `boresight_gain_linear` | 1047 | antenna gain G (30.2 dBi, CST) | `response/RadarReturnModel.cpp` |
+| `antenna.*_beamwidth_deg` | 1.8 / 16 | only for `constant` antenna and sea clutter | `config/ConfigValidation.cpp`, `clutter/SeaClutter.cpp` |
+| `horizontal_half_span_deg` / `vertical_half_span_deg` | 2.7 / 8 | ray window (≤ 0.9 / 8 with `constant` antenna) | `sampling/GridBeamSampler.cpp`, `sampling/TargetedSampler.cpp` |
+| `horizontal_samples` / `vertical_samples` | 55 / 81 | grid rays; in targeted mode only the coarsest step | `sampling/GridBeamSampler.cpp` |
+| `intensity_mapping.db_per_count` | 0.5 | dB per count (measured) | `output/IntensityMapping.cpp`, *PPI* |
+| `clutter.*` (other keys) | — | sea clutter tuning, unused while off | `clutter/SeaClutter.cpp` |
+| `waveform.*` | — | only for `psf: hann` | `signal/FmcwRangeProcessor.cpp` |
+
+## Refused combinations
+
+- `coherent` without `phase: true`
+- `max` with any `psf` other than `none`
+- `mas10_measured` with `coherent`
+- `constant` antenna with spans wider than 0.9 / 8
+
+## Back to V0
+
+`antenna.model: constant`, spans `0.9` / `8.0`, `scattering_model: constant_rcs`,
+`mode: grid`, `psf: none`.
+
+Version history and lab results: `CONFIG_NOTES.md`.

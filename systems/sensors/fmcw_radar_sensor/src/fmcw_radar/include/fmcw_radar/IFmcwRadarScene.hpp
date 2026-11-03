@@ -6,9 +6,28 @@
 
 namespace fmcw_radar {
 
+/*
+ * Bounding sphere of one target in the radar frame, for targeted
+ * sampling (see FmcwRadarConfig::samplingMode).
+ */
+struct TargetBound {
+    Vec3 centre;
+    double radiusM{0.0};
+};
+
 class IFmcwRadarScene {
 public:
     virtual ~IFmcwRadarScene() = default;
+
+    /*
+     * Bounding spheres of everything that can return. Empty (the
+     * default) means unknown: the radar then samples the whole beam
+     * on its fixed grid.
+     */
+    virtual std::vector<TargetBound> targetBounds() const
+    {
+        return {};
+    }
 
     /*
      * Query one ray.

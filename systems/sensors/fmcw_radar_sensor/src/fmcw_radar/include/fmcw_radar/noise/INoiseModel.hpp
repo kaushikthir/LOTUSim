@@ -22,6 +22,12 @@ public:
 
     virtual void apply(AzimuthProfile& profile, const NoiseContext& context)
         const = 0;
+
+    // Mean noise power added per range bin [W]; 0 for no noise.
+    virtual double meanPowerW() const
+    {
+        return 0.0;
+    }
 };
 
 }  // namespace fmcw_radar

@@ -14,8 +14,11 @@ public:
         const IPropagationModel& propagation,
         const IScatterModel& scattering);
 
-    double calculate(const Ray& ray, const SurfaceHit& hit, double antennaGain)
-        const;
+    double calculate(
+        const Ray& ray,
+        const SurfaceHit& hit,
+        double antennaGain,
+        double sampleSolidAngleSr) const;
 
 private:
     const FmcwRadarConfig& config_;

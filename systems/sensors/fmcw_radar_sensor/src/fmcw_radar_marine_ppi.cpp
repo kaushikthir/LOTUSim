@@ -9,11 +9,12 @@
 #include <cstdint>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <rclcpp/rclcpp.hpp>
 #include <sstream>
-#include <std_msgs/msg/float32_multi_array.hpp>
+#include <lotusim_sensor_msgs/msg/radar_azimuth.hpp>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,7 +22,25 @@
 namespace {
 
 constexpr double PI = 3.14159265358979323846;
-constexpr double PPI_DYNAMIC_RANGE_DB = 60.0;
+/*
+ * Display scale (log / dB, like a real radar display).
+ *
+ * Without receiver noise every non-zero cell is drawn: the display
+ * floor is the lowest level the 8-bit output can carry, and
+ * brightness rises over PPI_SPAN_DB above it.
+ *
+ * With noise on, cells less than PPI_NOISE_MARGIN_DB above the noise
+ * floor are not drawn, and brightness rises over PPI_NOISE_SPAN_DB
+ * above that.
+ */
+constexpr double PPI_SPAN_DB = 100.0;
+constexpr double PPI_NOISE_MARGIN_DB = 8.0;
+constexpr double PPI_NOISE_SPAN_DB = 50.0;
+
+// Minimum display intensity for a target-list entry. Every drawn cell is
+// already above the display floor (and above noise + margin when noise
+// is on), so all of them may form targets; weak distant ones included.
+constexpr float PPI_TARGET_MIN_INTENSITY = 0.1f;
 
 struct PpiPoint {
     float x;
@@ -43,7 +62,8 @@ struct PpiTarget {
 
 struct PpiUiState {
     float gain{0.55f};
-    float seaClutter{0.22f};
+    // Cosmetic display texture, not radar data; off by default.
+    float seaClutter{0.0f};
     float rainClutter{0.08f};
     float persistence{0.78f};
     bool visualSeaTexture{true};
@@ -406,7 +426,7 @@ std::vector<PpiTarget> detectDisplayTargets(
     std::map<std::pair<int, int>, Cluster> clusters;
 
     for (const PpiPoint& point : points) {
-        if (point.intensity < 0.62f ||
+        if (point.intensity < PPI_TARGET_MIN_INTENSITY ||
             point.rangeM < 3.0f) {
 
             continue;
@@ -842,190 +862,183 @@ void drawDisplaySeaTexture(
     glPointSize(1.0f);
 }
 
+/*
+ * Returns resampled onto a polar grid for display: one row per azimuth,
+ * cellCount range cells across the display range, max-hold in each cell.
+ */
+struct PolarImage {
+    std::size_t azimuthCount{0};
+    std::size_t cellCount{0};
+    // intensity[azimuth * cellCount + cell], 0 = empty, else 0.1 .. 1.
+    std::vector<float> intensity;
+    std::uint64_t version{0};
+};
+
+/*
+ * Paints the polar image as one texture: each screen pixel shows the
+ * polar cell it falls in (nearest azimuth, nearest range cell), so a
+ * return covers exactly its azimuth step and range extent. Nothing is
+ * blurred; any spread on screen comes from the radar data itself.
+ * Drawing cost no longer grows with the number of returns, so dense
+ * sea clutter (and later receiver noise) can be shown.
+ */
 void drawPpiReturns(
-    const std::vector<PpiPoint>& points,
-    std::size_t currentAzimuthIndex,
-    std::size_t azimuthCount,
+    const PolarImage& polar,
     float centreX,
     float centreY,
     float radius,
     const PpiUiState& ui)
 {
-    (void)currentAzimuthIndex;
-
-    if (azimuthCount == 0 || radius <= 0.0f) {
+    if (polar.azimuthCount == 0 || polar.cellCount == 0 || radius <= 0.0f) {
         return;
     }
 
-    const double azimuthStep =
-        2.0 * PI /
-        static_cast<double>(azimuthCount);
+    constexpr int TEXTURE_SIZE = 1024;
 
-    constexpr std::array<float, 5> AZ_OFFSETS{
-        -0.38f,
-        -0.19f,
-         0.00f,
-         0.19f,
-         0.38f
-    };
+    static GLuint texture = 0;
+    static std::vector<std::int32_t> pixelToCell;
+    static std::size_t lookupAzimuths = 0;
+    static std::size_t lookupCells = 0;
+    static std::vector<std::uint8_t> pixels;
+    static std::array<std::array<std::uint8_t, 4>, 256> palette{};
+    static float paletteGain = -1.0f;
+    static std::uint64_t uploadedVersion = 0;
+    static bool uploaded = false;
 
-    constexpr std::array<float, 5> AZ_ALPHA{
-        0.25f,
-        0.55f,
-        1.00f,
-        0.55f,
-        0.25f
-    };
+    bool dirty = false;
 
-    // ========================================================
-    // SUBTLE VERTICAL PSF
-    // Up/down only, faint.
-    // ========================================================
+    if (lookupAzimuths != polar.azimuthCount || lookupCells != polar.cellCount) {
+        lookupAzimuths = polar.azimuthCount;
+        lookupCells = polar.cellCount;
+        pixelToCell.assign(
+            static_cast<std::size_t>(TEXTURE_SIZE) * TEXTURE_SIZE,
+            -1);
 
-    glPointSize(2.6f);
-    glBegin(GL_POINTS);
+        const double azimuthStep = 2.0 * PI / static_cast<double>(lookupAzimuths);
 
-    for (const PpiPoint& point : points) {
+        for (int py = 0; py < TEXTURE_SIZE; ++py) {
+            for (int px = 0; px < TEXTURE_SIZE; ++px) {
+                const double dx = (px + 0.5) / TEXTURE_SIZE * 2.0 - 1.0;
+                const double dy = (py + 0.5) / TEXTURE_SIZE * 2.0 - 1.0;
+                const double r = std::hypot(dx, dy);
 
-        if (point.intensity <= 0.0f) {
-            continue;
+                if (r >= 1.0) {
+                    continue;
+                }
+
+                // Screen up is azimuth 0, clockwise (as the grid).
+                double angle = std::atan2(dx, -dy);
+
+                if (angle < 0.0) {
+                    angle += 2.0 * PI;
+                }
+
+                const std::size_t azimuth =
+                    static_cast<std::size_t>(std::llround(angle / azimuthStep)) %
+                    lookupAzimuths;
+                const std::size_t cell = std::min(
+                    lookupCells - 1,
+                    static_cast<std::size_t>(r * static_cast<double>(lookupCells)));
+
+                pixelToCell[static_cast<std::size_t>(py) * TEXTURE_SIZE + px] =
+                    static_cast<std::int32_t>(azimuth * lookupCells + cell);
+            }
         }
 
-        const float gainOffset =
-            (ui.gain - 0.50f) * 0.20f;
-
-        const float adjusted =
-            std::pow(
-                std::clamp(
-                    point.intensity + gainOffset,
-                    0.0f,
-                    1.0f),
-                1.10f);
-
-        if (adjusted < 0.10f) {
-            continue;
-        }
-
-        const Colour colour =
-            radarColour(adjusted);
-
-        const float screenX =
-            centreX + radius * point.x;
-
-        const float screenY =
-            centreY - radius * point.y;
-
-        // Faint up/down blur in screen pixels.
-        const float smearPixels =
-            4.0f + 7.0f * adjusted;
-
-        const float sigmaPixels =
-            2.0f + 2.8f * adjusted;
-
-        constexpr int STEPS = 14;
-
-        for (int k = -STEPS; k <= STEPS; ++k) {
-
-            const float pixelOffset =
-                smearPixels *
-                static_cast<float>(k) /
-                static_cast<float>(STEPS);
-
-            const float gaussian =
-                std::exp(
-                    -0.5f *
-                    (pixelOffset * pixelOffset) /
-                    (sigmaPixels * sigmaPixels));
-
-            const float alpha =
-                colour.a *
-                gaussian *
-                (0.010f + 0.035f * adjusted);
-
-            glColor4f(
-                colour.r,
-                std::min(1.0f, colour.g + 0.05f),
-                colour.b,
-                alpha);
-
-            glVertex2f(
-                screenX,
-                screenY + pixelOffset);
-        }
+        dirty = true;
     }
 
-    glEnd();
+    if (ui.gain != paletteGain) {
+        paletteGain = ui.gain;
+        const float gainOffset = (ui.gain - 0.50f) * 0.20f;
 
+        for (int level = 0; level < 256; ++level) {
+            const float intensity = static_cast<float>(level) / 255.0f;
+            const float adjusted =
+                std::pow(std::clamp(intensity + gainOffset, 0.0f, 1.0f), 1.10f);
+            const Colour colour = radarColour(adjusted);
 
-    // ========================================================
-    // ORIGINAL CLEAN CORE
-    // ========================================================
-
-    glPointSize(3.0f);
-    glBegin(GL_POINTS);
-
-    for (const PpiPoint& point : points) {
-
-        if (point.intensity <= 0.0f) {
-            continue;
+            palette[level] = {
+                static_cast<std::uint8_t>(std::lround(255.0f * colour.r)),
+                static_cast<std::uint8_t>(std::lround(255.0f * colour.g)),
+                static_cast<std::uint8_t>(std::lround(255.0f * colour.b)),
+                static_cast<std::uint8_t>(std::lround(255.0f * colour.a))};
         }
 
-        const float r =
-            std::sqrt(
-                point.x * point.x +
-                point.y * point.y);
-
-        if (r <= 0.0f || r > 1.0f) {
-            continue;
-        }
-
-        const double theta =
-            std::atan2(
-                static_cast<double>(point.x),
-                static_cast<double>(point.y));
-
-        const float gainOffset =
-            (ui.gain - 0.50f) * 0.20f;
-
-        const float adjusted =
-            std::pow(
-                std::clamp(
-                    point.intensity + gainOffset,
-                    0.0f,
-                    1.0f),
-                1.10f);
-
-        const Colour colour =
-            radarColour(adjusted);
-
-        for (std::size_t i = 0; i < AZ_OFFSETS.size(); ++i) {
-
-            const double angle =
-                theta +
-                static_cast<double>(AZ_OFFSETS[i]) *
-                azimuthStep;
-
-            glColor4f(
-                colour.r,
-                colour.g,
-                colour.b,
-                colour.a * AZ_ALPHA[i]);
-
-            glVertex2f(
-                centreX +
-                    radius *
-                    r *
-                    static_cast<float>(std::sin(angle)),
-                centreY -
-                    radius *
-                    r *
-                    static_cast<float>(std::cos(angle)));
-        }
+        dirty = true;
     }
 
+    if (!uploaded || polar.version != uploadedVersion) {
+        dirty = true;
+    }
+
+    if (texture == 0) {
+        glGenTextures(1, &texture);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+    }
+
+    glBindTexture(GL_TEXTURE_2D, texture);
+
+    if (dirty && polar.intensity.size() == lookupAzimuths * lookupCells) {
+        pixels.resize(static_cast<std::size_t>(TEXTURE_SIZE) * TEXTURE_SIZE * 4);
+
+        for (std::size_t pixel = 0; pixel < pixelToCell.size(); ++pixel) {
+            const std::int32_t cell = pixelToCell[pixel];
+            std::uint8_t* out = &pixels[pixel * 4];
+
+            const float intensity =
+                cell < 0 ? 0.0f : polar.intensity[static_cast<std::size_t>(cell)];
+
+            if (intensity <= 0.0f) {
+                out[0] = out[1] = out[2] = out[3] = 0;
+                continue;
+            }
+
+            const auto& colour = palette[static_cast<std::size_t>(
+                std::lround(255.0f * std::min(intensity, 1.0f)))];
+            out[0] = colour[0];
+            out[1] = colour[1];
+            out[2] = colour[2];
+            out[3] = colour[3];
+        }
+
+        if (!uploaded) {
+            glTexImage2D(
+                GL_TEXTURE_2D, 0, GL_RGBA, TEXTURE_SIZE, TEXTURE_SIZE, 0,
+                GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+            uploaded = true;
+        } else {
+            glTexSubImage2D(
+                GL_TEXTURE_2D, 0, 0, 0, TEXTURE_SIZE, TEXTURE_SIZE,
+                GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        }
+
+        uploadedVersion = polar.version;
+    }
+
+    if (!uploaded) {
+        return;
+    }
+
+    glEnable(GL_TEXTURE_2D);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+
+    glBegin(GL_QUADS);
+    glTexCoord2f(0.0f, 0.0f);
+    glVertex2f(centreX - radius, centreY - radius);
+    glTexCoord2f(1.0f, 0.0f);
+    glVertex2f(centreX + radius, centreY - radius);
+    glTexCoord2f(1.0f, 1.0f);
+    glVertex2f(centreX + radius, centreY + radius);
+    glTexCoord2f(0.0f, 1.0f);
+    glVertex2f(centreX - radius, centreY + radius);
     glEnd();
 
-    glPointSize(1.0f);
+    glDisable(GL_TEXTURE_2D);
 }
 
 void drawPpiSweep(double azimuthRad, float centreX, float centreY, float radius)
@@ -1053,39 +1066,6 @@ void drawPpiSweep(double azimuthRad, float centreX, float centreY, float radius)
     }
 
     glEnd();
-    glLineWidth(1.0f);
-}
-
-void drawOwnShip(float centreX, float centreY, float radius)
-{
-    const float shipLength = std::max(18.0f, radius * 0.052f);
-
-    const float shipWidth = shipLength * 0.42f;
-
-    glLineWidth(2.0f);
-    glColor4f(0.15f, 0.75f, 1.0f, 1.0f);
-
-    glBegin(GL_LINE_LOOP);
-    glVertex2f(centreX, centreY - shipLength * 0.62f);
-    glVertex2f(centreX + shipWidth * 0.5f, centreY - shipLength * 0.10f);
-    glVertex2f(centreX + shipWidth * 0.42f, centreY + shipLength * 0.52f);
-    glVertex2f(centreX - shipWidth * 0.42f, centreY + shipLength * 0.52f);
-    glVertex2f(centreX - shipWidth * 0.5f, centreY - shipLength * 0.10f);
-    glEnd();
-
-    glBegin(GL_LINES);
-    glVertex2f(centreX, centreY - shipLength * 0.62f);
-    glVertex2f(centreX, centreY - radius);
-    glEnd();
-
-    drawPixelCircle(
-        centreX,
-        centreY,
-        shipWidth * 0.18f,
-        {0.20f, 0.80f, 1.0f, 0.95f},
-        1.0f,
-        32);
-
     glLineWidth(1.0f);
 }
 
@@ -1916,7 +1896,7 @@ void DrawRadarSelector(
 
 void drawPpiWindow(
     GLFWwindow* window,
-    const std::vector<PpiPoint>& points,
+    const PolarImage& polar,
     const std::vector<PpiTarget>& targets,
     std::size_t currentAzimuthIndex,
     double currentAzimuthRad,
@@ -1930,6 +1910,8 @@ void drawPpiWindow(
     const std::string& selectedRadarTopic,
     bool radarSelectorOpen)
 {
+    (void)currentAzimuthIndex;
+
     // The newer standalone display hides the sweep line, so the
     // sweep angle is intentionally unused by the renderer.
     (void)currentAzimuthRad;
@@ -2036,14 +2018,7 @@ void drawPpiWindow(
 
     drawPpiGrid(centreX, centreY, radius, displayRangeM);
 
-    drawPpiReturns(
-        points,
-        currentAzimuthIndex,
-        azimuthCount,
-        centreX,
-        centreY,
-        radius,
-        ui);
+    drawPpiReturns(polar, centreX, centreY, radius, ui);
 
     // drawPpiSweep(currentAzimuthRad, centreX, centreY, radius);
 
@@ -2054,7 +2029,6 @@ void drawPpiWindow(
         radius,
         ui.targetOverlay);
 
-    drawOwnShip(centreX, centreY, radius);
 
     drawText(
         centreAreaLeft + 12.0f,
@@ -2107,7 +2081,7 @@ public:
             const std::string& topic = entry.first;
             const std::vector<std::string>& types = entry.second;
 
-            if (!EndsWith(topic, "/returns")) {
+            if (!EndsWith(topic, "/azimuths")) {
                 continue;
             }
 
@@ -2115,7 +2089,7 @@ public:
                 std::find(
                     types.begin(),
                     types.end(),
-                    "std_msgs/msg/Float32MultiArray") != types.end();
+                    "lotusim_sensor_msgs/msg/RadarAzimuth") != types.end();
 
             if (correctType) {
                 discovered.push_back(topic);
@@ -2133,6 +2107,28 @@ public:
         if (selectedTopic_.empty() && !availableTopics_.empty()) {
             SelectRadarTopic(availableTopics_.front());
         }
+    }
+
+    /*
+     * Display range zoom ('+' halves the range, '-' doubles it), limited
+     * to the sensor's instrumented range.
+     */
+    void ZoomDisplay(double factor)
+    {
+        const double minimumRangeM = 10.0;
+        const double rangeM = std::clamp(
+            displayRangeM_ * factor,
+            minimumRangeM,
+            std::max(minimumRangeM, sensorMaximumRangeM_));
+
+        if (rangeM == displayRangeM_) {
+            return;
+        }
+
+        displayRangeM_ = rangeM;
+        RCLCPP_INFO(get_logger(), "Display range %.0f m", displayRangeM_);
+        lastTargetTime_ = {};
+        RebuildDisplay();
     }
 
     void HandleMouseClick(
@@ -2185,9 +2181,9 @@ public:
         selectorOpen_ = false;
     }
 
-    const std::vector<PpiPoint>& Points() const
+    const PolarImage& Polar() const
     {
-        return points_;
+        return polar_;
     }
 
     const std::vector<PpiTarget>& Targets() const
@@ -2251,11 +2247,15 @@ private:
 
         selectedTopic_ = topic;
 
-        subscription_ = create_subscription<std_msgs::msg::Float32MultiArray>(
+        /*
+         * The radar publishes 800 azimuths per second, reliably; keep up
+         * to a full rotation queued between render frames.
+         */
+        subscription_ = create_subscription<lotusim_sensor_msgs::msg::RadarAzimuth>(
             selectedTopic_,
-            rclcpp::SensorDataQoS(),
-            [this](const std_msgs::msg::Float32MultiArray::ConstSharedPtr
-                       message) { OnReturns(message); });
+            rclcpp::QoS(rclcpp::KeepLast(1000)).reliable(),
+            [this](const lotusim_sensor_msgs::msg::RadarAzimuth::ConstSharedPtr
+                       message) { OnAzimuth(message); });
 
         RCLCPP_INFO(
             get_logger(),
@@ -2267,127 +2267,248 @@ private:
     {
         points_.clear();
         targets_.clear();
+        polar_ = {};
+        lastTargetTime_ = {};
+        azimuthReturns_.clear();
+        azimuthAngles_.clear();
+        azimuthRotations_.clear();
+        haveLatest_ = false;
+        receivedThisRotation_ = 0;
+        lastRebuildTime_ = {};
         azimuthCount_ = 400;
         rangeBinSizeM_ = 0.155;
         rotationRateHz_ = 2.0;
     }
 
-    void OnReturns(
-        const std_msgs::msg::Float32MultiArray::ConstSharedPtr& message)
+    struct StoredReturn {
+        float rangeM;
+        // Display brightness, 0.1 (display floor) .. 1.0.
+        float intensity;
+    };
+
+    /*
+     * Each azimuth message replaces that azimuth's returns, so the
+     * display sweeps with the beam like a real PPI.
+     */
+    void OnAzimuth(
+        const lotusim_sensor_msgs::msg::RadarAzimuth::ConstSharedPtr& message)
     {
-        if (!message || message->data.size() < 4) {
-            return;
-        }
-
-        const std::size_t payloadCount = message->data.size() - 4;
-
-        if ((payloadCount % 4) != 0) {
+        if (!message || message->azimuth_count == 0 ||
+            message->azimuth_index >= message->azimuth_count ||
+            message->intensity.size() != message->range_bin_count ||
+            !(message->intensity_db_per_count > 0.0f)) {
             RCLCPP_WARN_THROTTLE(
                 get_logger(),
                 *get_clock(),
                 2000,
-                "Malformed FMCW return packet");
+                "Malformed RadarAzimuth message");
             return;
         }
 
-        azimuthCount_ = std::max<std::size_t>(
-            1,
-            static_cast<std::size_t>(std::llround(message->data[0])));
+        const std::size_t azimuthCount = message->azimuth_count;
 
-        rangeBinSizeM_ = std::max(1e-6, static_cast<double>(message->data[1]));
-
-        const double sensorMaximumRangeM =
-            std::max(rangeBinSizeM_, static_cast<double>(message->data[2]));
-
-        rotationRateHz_ = std::max(1e-6, static_cast<double>(message->data[3]));
-
-        displayRangeM_ =
-            std::clamp(displayRangeM_, rangeBinSizeM_, sensorMaximumRangeM);
-
-        // double maximumPowerW = 0.0;
-
-        // for (std::size_t index = 4;
-        //      index + 3 < message->data.size();
-        //      index += 4)
-        // {
-        //     const double powerW =
-        //         static_cast<double>(message->data[index + 2]);
-
-        //     if (powerW > maximumPowerW &&
-        //         std::isfinite(powerW))
-        //     {
-        //         maximumPowerW = powerW;
-        //     }
-        // }
-
-        double maximumPowerW = 0.0;
+        if (azimuthReturns_.size() != azimuthCount) {
+            azimuthReturns_.assign(azimuthCount, {});
+            azimuthAngles_.assign(azimuthCount, 0.0f);
+            azimuthRotations_.assign(azimuthCount, kNoRotation);
+        }
 
         /*
-         * Find the strongest valid return only within the range
-         * currently visible on the PPI.
-         *
-         * Previously, a powerful return outside displayRangeM_
-         * could control the normalization and make visible targets
-         * appear weak or unusually thin.
+         * Count azimuths per rotation so dropped messages are visible.
          */
-        for (std::size_t index = 4; index + 3 < message->data.size();
-             index += 4) {
-            const double rangeM = static_cast<double>(message->data[index + 1]);
+        if (!haveLatest_ || message->rotation_index != latestRotation_) {
+            if (haveLatest_ && receivedThisRotation_ < azimuthCount) {
+                RCLCPP_WARN_THROTTLE(
+                    get_logger(),
+                    *get_clock(),
+                    2000,
+                    "Radar rotation %u: received %zu of %zu azimuths",
+                    latestRotation_,
+                    receivedThisRotation_,
+                    azimuthCount);
+            }
 
-            const double powerW = static_cast<double>(message->data[index + 2]);
+            receivedThisRotation_ = 0;
+        }
 
-            if (rangeM < 0.0 || rangeM > displayRangeM_ || !(powerW > 0.0) ||
-                !std::isfinite(powerW)) {
+        haveLatest_ = true;
+        latestRotation_ = message->rotation_index;
+        latestAzimuth_ = message->azimuth_index;
+        ++receivedThisRotation_;
+        azimuthRotations_[message->azimuth_index] = message->rotation_index;
+
+        azimuthCount_ = azimuthCount;
+        rangeBinSizeM_ = std::max(1e-6, static_cast<double>(message->range_bin_m));
+        rotationRateHz_ = std::max(1e-6, static_cast<double>(message->rotation_rate_hz));
+
+        sensorMaximumRangeM_ = std::max(
+            rangeBinSizeM_,
+            rangeBinSizeM_ * static_cast<double>(message->range_bin_count));
+
+        displayRangeM_ =
+            std::clamp(displayRangeM_, rangeBinSizeM_, sensorMaximumRangeM_);
+
+        /*
+         * Display floor: the noise floor plus a margin when noise is on,
+         * otherwise the lowest level the 8-bit output can carry (every
+         * non-zero count is shown).
+         */
+        const double dbPerCount = message->intensity_db_per_count;
+        const bool hasNoise = std::isfinite(message->noise_floor_db);
+
+        const double floorDb =
+            hasNoise ? static_cast<double>(message->noise_floor_db) + PPI_NOISE_MARGIN_DB
+                     : static_cast<double>(message->intensity_db_offset) + dbPerCount;
+        const double spanDb = hasNoise ? PPI_NOISE_SPAN_DB : PPI_SPAN_DB;
+
+        std::vector<StoredReturn>& returns = azimuthReturns_[message->azimuth_index];
+        returns.clear();
+
+        for (std::size_t bin = 0; bin < message->intensity.size(); ++bin) {
+            const std::uint8_t count = message->intensity[bin];
+
+            if (count == 0) {
                 continue;
             }
 
-            maximumPowerW = std::max(maximumPowerW, powerW);
+            const double levelDb =
+                message->intensity_db_offset + dbPerCount * count;
+
+            if (levelDb < floorDb) {
+                continue;
+            }
+
+            // Bin centre.
+            const double rangeM = (static_cast<double>(bin) + 0.5) * rangeBinSizeM_;
+            const double intensity =
+                std::clamp(0.1 + 0.9 * (levelDb - floorDb) / spanDb, 0.1, 1.0);
+
+            returns.push_back(
+                {static_cast<float>(rangeM), static_cast<float>(intensity)});
         }
 
-        points_.clear();
+        azimuthAngles_[message->azimuth_index] = message->azimuth_rad;
 
-        if (!(maximumPowerW > 0.0)) {
-            targets_.clear();
+        /*
+         * Rebuilding the display costs O(all returns); cap it at
+         * about 40 Hz rather than once per azimuth message.
+         */
+        const auto now = std::chrono::steady_clock::now();
+
+        if (now - lastRebuildTime_ >= std::chrono::milliseconds(25)) {
+            lastRebuildTime_ = now;
+            RebuildDisplay();
+        }
+    }
+
+    /*
+     * An azimuth is shown only if it was updated within the last full
+     * sweep: in the current rotation, or in the previous one and not yet
+     * reached by the current sweep. Missed messages then show as gaps
+     * instead of stale data lingering until the next update.
+     */
+    bool IsCurrentAzimuth(std::size_t azimuthIndex) const
+    {
+        const std::uint32_t rotation = azimuthRotations_[azimuthIndex];
+
+        if (!haveLatest_ || rotation == kNoRotation) {
+            return false;
+        }
+
+        if (rotation == latestRotation_) {
+            return azimuthIndex <= latestAzimuth_;
+        }
+
+        return rotation + 1 == latestRotation_ && azimuthIndex > latestAzimuth_;
+    }
+
+    void RebuildDisplay()
+    {
+        /*
+         * Resample the current returns onto the display's polar grid:
+         * one row per azimuth, cells no finer than a range bin and at
+         * most POLAR_CELLS across the display range, max-hold per cell.
+         */
+        constexpr std::size_t POLAR_CELLS = 512;
+
+        const std::size_t azimuthCount = azimuthReturns_.size();
+        const std::size_t cellCount = std::clamp<std::size_t>(
+            static_cast<std::size_t>(std::ceil(displayRangeM_ / rangeBinSizeM_)),
+            1,
+            POLAR_CELLS);
+
+        polar_.azimuthCount = azimuthCount;
+        polar_.cellCount = cellCount;
+        polar_.intensity.assign(azimuthCount * cellCount, 0.0f);
+        ++polar_.version;
+
+        const double azimuthStep =
+            2.0 * PI / static_cast<double>(std::max<std::size_t>(1, azimuthCount));
+
+        for (std::size_t azimuthIndex = 0; azimuthIndex < azimuthCount;
+             ++azimuthIndex) {
+            if (!IsCurrentAzimuth(azimuthIndex)) {
+                continue;
+            }
+
+            double angle = azimuthAngles_[azimuthIndex];
+            angle -= 2.0 * PI * std::floor(angle / (2.0 * PI));
+
+            const std::size_t row =
+                static_cast<std::size_t>(std::llround(angle / azimuthStep)) %
+                azimuthCount;
+            float* cells = &polar_.intensity[row * cellCount];
+
+            for (const StoredReturn& item : azimuthReturns_[azimuthIndex]) {
+                if (item.rangeM > displayRangeM_) {
+                    continue;
+                }
+
+                const std::size_t cell = std::min(
+                    cellCount - 1,
+                    static_cast<std::size_t>(
+                        item.rangeM / displayRangeM_ * static_cast<double>(cellCount)));
+
+                cells[cell] = std::max(cells[cell], item.intensity);
+            }
+        }
+
+        /*
+         * Target list from the polar cells, a few times a second; with
+         * sea clutter on, clutter patches can appear in it as they would
+         * on a real display.
+         */
+        const auto now = std::chrono::steady_clock::now();
+
+        if (now - lastTargetTime_ < std::chrono::milliseconds(250)) {
             return;
         }
 
-        points_.reserve(payloadCount / 4);
+        lastTargetTime_ = now;
+        points_.clear();
 
-        for (std::size_t index = 4; index + 3 < message->data.size();
-             index += 4) {
-            const double azimuthRad = static_cast<double>(message->data[index]);
+        for (std::size_t row = 0; row < azimuthCount; ++row) {
+            const double angle = azimuthStep * static_cast<double>(row);
 
-            const double rangeM = static_cast<double>(message->data[index + 1]);
+            for (std::size_t cell = 0; cell < cellCount; ++cell) {
+                const float intensity = polar_.intensity[row * cellCount + cell];
 
-            const double powerW = static_cast<double>(message->data[index + 2]);
+                if (intensity < PPI_TARGET_MIN_INTENSITY) {
+                    continue;
+                }
 
-            const std::size_t azimuthIndex = static_cast<std::size_t>(
-                std::max(0.0f, message->data[index + 3]));
+                const double radius =
+                    (static_cast<double>(cell) + 0.5) / static_cast<double>(cellCount);
+                const double rangeM = radius * displayRangeM_;
 
-            if (!(powerW > 0.0) || !std::isfinite(powerW) || rangeM < 0.0 ||
-                rangeM > displayRangeM_) {
-                continue;
+                points_.push_back(
+                    {static_cast<float>(radius * std::sin(angle)),
+                     static_cast<float>(radius * std::cos(angle)),
+                     intensity,
+                     static_cast<float>(rangeM),
+                     row,
+                     static_cast<std::size_t>(std::floor(rangeM / rangeBinSizeM_))});
             }
-
-            const double relativeDb = 10.0 * std::log10(powerW / maximumPowerW);
-
-            if (relativeDb < -PPI_DYNAMIC_RANGE_DB) {
-                continue;
-            }
-
-            const float intensity = static_cast<float>(
-                std::clamp(1.0 + relativeDb / PPI_DYNAMIC_RANGE_DB, 0.0, 1.0));
-
-            const double radius = rangeM / displayRangeM_;
-
-            points_.push_back(
-                {static_cast<float>(radius * std::sin(azimuthRad)),
-                 static_cast<float>(radius * std::cos(azimuthRad)),
-                 intensity,
-                 static_cast<float>(rangeM),
-                 azimuthIndex,
-                 static_cast<std::size_t>(
-                     std::floor(rangeM / rangeBinSizeM_))});
         }
 
         targets_ = detectDisplayTargets(points_, displayRangeM_, 6);
@@ -2403,16 +2524,33 @@ private:
     std::chrono::steady_clock::time_point lastDiscoveryTime_{};
 
     double displayRangeM_{1000.0};
+    double sensorMaximumRangeM_{1000.0};
     double rangeBinSizeM_{0.155};
     double rotationRateHz_{2.0};
     std::size_t azimuthCount_{400};
 
     PpiUiState ui_;
 
+    PolarImage polar_;
+    // Polar cells as points, for the target list only.
     std::vector<PpiPoint> points_;
     std::vector<PpiTarget> targets_;
+    std::chrono::steady_clock::time_point lastTargetTime_{};
 
-    rclcpp::Subscription<std_msgs::msg::Float32MultiArray>::SharedPtr
+    static constexpr std::uint32_t kNoRotation =
+        std::numeric_limits<std::uint32_t>::max();
+
+    std::vector<std::vector<StoredReturn>> azimuthReturns_;
+    std::vector<float> azimuthAngles_;
+    std::vector<std::uint32_t> azimuthRotations_;
+
+    bool haveLatest_{false};
+    std::uint32_t latestRotation_{0};
+    std::size_t latestAzimuth_{0};
+    std::size_t receivedThisRotation_{0};
+    std::chrono::steady_clock::time_point lastRebuildTime_{};
+
+    rclcpp::Subscription<lotusim_sensor_msgs::msg::RadarAzimuth>::SharedPtr
         subscription_;
 };
 
@@ -2450,9 +2588,20 @@ int main(int argc, char** argv)
     glfwSwapInterval(1);
 
     bool previousMouseDown = false;
+    bool previousZoomInDown = false;
+    bool previousZoomOutDown = false;
+
+    /*
+     * The radar streams 800 azimuth messages per second. spin_some()
+     * took only about one per frame, so the queue overflowed and most
+     * azimuths were never drawn. Drain everything queued each frame,
+     * within a time budget so rendering cannot stall.
+     */
+    rclcpp::executors::SingleThreadedExecutor executor;
+    executor.add_node(node);
 
     while (rclcpp::ok() && !glfwWindowShouldClose(window)) {
-        rclcpp::spin_some(node);
+        executor.spin_all(std::chrono::milliseconds(20));
         node->RefreshRadarTopics();
 
         const bool mouseDown =
@@ -2509,7 +2658,7 @@ int main(int argc, char** argv)
 
         drawPpiWindow(
             window,
-            node->Points(),
+            node->Polar(),
             node->Targets(),
             azimuthIndex,
             azimuthRad,
@@ -2526,6 +2675,24 @@ int main(int argc, char** argv)
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
             glfwSetWindowShouldClose(window, true);
         }
+
+        const bool zoomInDown =
+            glfwGetKey(window, GLFW_KEY_EQUAL) == GLFW_PRESS ||
+            glfwGetKey(window, GLFW_KEY_KP_ADD) == GLFW_PRESS;
+        const bool zoomOutDown =
+            glfwGetKey(window, GLFW_KEY_MINUS) == GLFW_PRESS ||
+            glfwGetKey(window, GLFW_KEY_KP_SUBTRACT) == GLFW_PRESS;
+
+        if (zoomInDown && !previousZoomInDown) {
+            node->ZoomDisplay(0.5);
+        }
+
+        if (zoomOutDown && !previousZoomOutDown) {
+            node->ZoomDisplay(2.0);
+        }
+
+        previousZoomInDown = zoomInDown;
+        previousZoomOutDown = zoomOutDown;
 
         glfwPollEvents();
     }

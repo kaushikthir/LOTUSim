@@ -37,12 +37,15 @@
             <!-- ===================== -->
             <!-- Collision (required) -->
             <!-- ===================== -->
+            <!-- Same mesh as the visual, so the radar sees the real hull
+                 (was a 3 x 1 x 0.6 m box). -->
             <collision name="collision">
                 <pose>0 0 0 0 0 0</pose>
                 <geometry>
-                    <box>
-                        <size>3 1 0.6</size>
-                    </box>
+                    <mesh>
+                        <uri>model://commando/meshes/commando.dae</uri>
+                        <scale>1 1 1</scale>
+                    </mesh>
                 </geometry>
             </collision>
 

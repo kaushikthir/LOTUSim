@@ -14,9 +14,12 @@ FmcwRadarConfig loadRadarConfig(const std::string& filename)
         throw std::runtime_error("Could not open radar config: " + filename);
     }
 
-    nlohmann::json j;
-
-    input >> j;
+    // Comments (// and /* */) are allowed so the config can document itself.
+    const nlohmann::json j = nlohmann::json::parse(
+        input,
+        /*callback=*/nullptr,
+        /*allow_exceptions=*/true,
+        /*ignore_comments=*/true);
 
     FmcwRadarConfig config;
 
@@ -72,6 +75,25 @@ FmcwRadarConfig loadRadarConfig(const std::string& filename)
     }
 
     // ========================================================
+    // MEASUREMENT FORMATION
+    // ========================================================
+
+    if (j.contains("measurement")) {
+        const auto& measurement = j.at("measurement");
+
+        config.measurement.model =
+            measurement.value("model", config.measurement.model);
+
+        config.measurement.accumulation =
+            measurement.value("accumulation", config.measurement.accumulation);
+
+        config.measurement.phase =
+            measurement.value("phase", config.measurement.phase);
+
+        config.measurement.psf = measurement.value("psf", config.measurement.psf);
+    }
+
+    // ========================================================
     // ANTENNA
     // ========================================================
 
@@ -99,7 +121,14 @@ FmcwRadarConfig loadRadarConfig(const std::string& filename)
     config.scatteringModel =
         assumptions.at("scattering_model").get<std::string>();
 
-    config.constantRcsM2 = assumptions.at("constant_rcs_m2").get<double>();
+    config.constantRcsM2 =
+        assumptions.value("constant_rcs_m2", config.constantRcsM2);
+
+    config.surfDiffuse = assumptions.value("surf_diffuse", config.surfDiffuse);
+    config.surfSpecular = assumptions.value("surf_specular", config.surfSpecular);
+    config.surfExponent = assumptions.value("surf_exponent", config.surfExponent);
+    config.surfReflectance =
+        assumptions.value("surf_reflectance", config.surfReflectance);
 
     // ========================================================
     // NUMERICAL SAMPLING
@@ -118,9 +147,27 @@ FmcwRadarConfig loadRadarConfig(const std::string& filename)
     config.verticalSampleSpanDeg =
         sampling.at("vertical_half_span_deg").get<double>();
 
+    config.samplingMode = sampling.value("mode", config.samplingMode);
+
+    config.targetRaySpacingM =
+        sampling.value("target_ray_spacing_m", config.targetRaySpacingM);
+
+    config.maxTargetedRaysPerAzimuth = sampling.value(
+        "max_rays_per_azimuth", config.maxTargetedRaysPerAzimuth);
+
     // ========================================================
     // NOISE
     // ========================================================
+
+    if (j.contains("intensity_mapping")) {
+        const auto& mapping = j.at("intensity_mapping");
+
+        config.intensityMapping.dbPerCount =
+            mapping.value("db_per_count", config.intensityMapping.dbPerCount);
+
+        config.intensityMapping.dbOffset =
+            mapping.value("db_offset", config.intensityMapping.dbOffset);
+    }
 
     if (j.contains("noise")) {
         const auto& noise = j.at("noise");
@@ -135,6 +182,27 @@ FmcwRadarConfig loadRadarConfig(const std::string& filename)
                     item.value().get<double>();
             }
         }
+    }
+
+    // ========================================================
+    // SEA CLUTTER
+    // ========================================================
+
+    if (j.contains("clutter")) {
+        const auto& clutter = j.at("clutter");
+        ClutterConfig& c = config.clutter;
+
+        c.model = clutter.value("model", c.model);
+        c.seaState = clutter.value("sea_state", c.seaState);
+        c.polarisation = clutter.value("polarisation", c.polarisation);
+        c.windFromDeg = clutter.value("wind_from_deg", c.windFromDeg);
+        c.distribution = clutter.value("distribution", c.distribution);
+        c.kShape = clutter.value("k_shape", c.kShape);
+        c.textureCellM = clutter.value("texture_cell_m", c.textureCellM);
+        c.textureDriftMps = clutter.value("texture_drift_mps", c.textureDriftMps);
+        c.sigma0OffsetDb = clutter.value("sigma0_offset_db", c.sigma0OffsetDb);
+        c.seaSurfaceZM = clutter.value("sea_surface_z_m", c.seaSurfaceZM);
+        c.seed = clutter.value("seed", c.seed);
     }
 
     return config;

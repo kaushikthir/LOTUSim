@@ -8,8 +8,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(lotusim_sensor_msgs REQUIRED)
 find_package(lotusim_sensor_base REQUIRED)
 find_package(gz-sim8 REQUIRED)
 find_package(Threads REQUIRED)
@@ -34,11 +36,20 @@ target_include_directories(${PROJECT_NAME}
         $<INSTALL_INTERFACE:include>
 )
 
+# Radars read configs/radar.json from the source tree when it exists,
+# so config edits apply on the next spawn without a rebuild.
+target_compile_definitions(${PROJECT_NAME}
+    PRIVATE
+        FMCW_RADAR_SOURCE_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src/fmcw_radar/configs"
+)
+
 ament_target_dependencies(${PROJECT_NAME}
+    ament_index_cpp
     rclcpp
     sensor_msgs
     std_msgs
     lotusim_sensor_base
+    lotusim_sensor_msgs
 )
 
 target_link_libraries(${PROJECT_NAME}
@@ -53,7 +64,7 @@ add_executable(fmcw_radar_marine_ppi
 
 ament_target_dependencies(fmcw_radar_marine_ppi
     rclcpp
-    std_msgs
+    lotusim_sensor_msgs
 )
 
 target_link_libraries(fmcw_radar_marine_ppi
@@ -95,8 +106,26 @@ ament_export_dependencies(
     sensor_msgs
     std_msgs
     lotusim_sensor_base
+    lotusim_sensor_msgs
     fmcw_radar
     gz-sim8
 )
+
+if(BUILD_TESTING)
+    find_package(ament_cmake_gtest REQUIRED)
+
+    ament_add_gtest(test_fmcw_radar
+        test/test_fmcw_radar.cpp
+    )
+
+    target_link_libraries(test_fmcw_radar
+        fmcw_radar::fmcw_radar
+    )
+
+    target_compile_definitions(test_fmcw_radar
+        PRIVATE
+            FMCW_RADAR_SOURCE_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src/fmcw_radar/configs"
+    )
+endif()
 
 ament_package()

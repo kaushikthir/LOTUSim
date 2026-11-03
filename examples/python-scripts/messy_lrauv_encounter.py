@@ -242,7 +242,7 @@ class MessyEncounter(Node):
     # --------------------------------------------------------
 
     def launch_ppi(self):
-        topic = f"/{RADAR_NAME}/mas10_fmcw_radar/returns"
+        topic = f"/{RADAR_NAME}/mas10_fmcw_radar/azimuths"
 
         self.get_logger().info(f"PPI topic = {topic}")
 

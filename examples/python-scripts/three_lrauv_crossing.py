@@ -349,7 +349,7 @@ class Demo(Node):
 
         topic = (
             f"/{RADAR_NAME}/"
-            "mas10_fmcw_radar/returns"
+            "mas10_fmcw_radar/azimuths"
         )
 
         self.get_logger().info(

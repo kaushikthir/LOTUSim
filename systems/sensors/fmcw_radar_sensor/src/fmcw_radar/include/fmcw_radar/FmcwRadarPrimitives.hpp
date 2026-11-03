@@ -74,6 +74,22 @@ struct RadarPose {
 };
 
 /*
+ * Where the radar sits relative to the sea, for sea clutter.
+ * The world frame is x east, y north; yaw is the world direction of
+ * the platform bow (azimuth 0), counter-clockwise from +x.
+ */
+struct SeaGeometry {
+    // Radar phase centre above the mean sea surface [m]; 0 = no clutter.
+    double radarHeightM{0.0};
+
+    // Radar position on the sea surface; keeps the clutter pattern
+    // fixed to the sea while the platform moves.
+    double worldXM{0.0};
+    double worldYM{0.0};
+    double worldYawRad{0.0};
+};
+
+/*
  * One numerical sample used to represent
  * the continuous antenna response.
  *
@@ -84,46 +100,44 @@ struct BeamSample {
     double elevationOffsetRad{0.0};
 
     /*
-     * Numerical integration weight.
+     * Numerical integration weight, normalised so the weights of all
+     * samples sum to 1 (used by the constant-RCS model).
      */
     double weight{1.0};
+
+    /*
+     * Solid angle this sample represents [sr]
+     * (delta_azimuth * delta_elevation * cos(elevation)).
+     */
+    double solidAngleSr{0.0};
 };
 
 struct AzimuthProfile {
+    std::size_t azimuthIndex{0};
     double timestampSeconds{0.0};
     double azimuthRad{0.0};
     std::vector<double> bins;
 };
 
+/*
+ * Wall-clock cost of each pipeline stage for one scan.
+ */
+struct ScanTiming {
+    double rayGenerationMs{0.0};
+    double intersectionMs{0.0};
+    double returnPowerMs{0.0};
+    double measurementMs{0.0};
+    double noiseMs{0.0};
+    double clutterMs{0.0};
+    double totalMs{0.0};
+    std::size_t rayCount{0};
+    std::size_t hitCount{0};
+};
+
 struct RadarFrame {
     double startTimestampSeconds{0.0};
     std::vector<AzimuthProfile> profiles;
-};
-
-/*
- * Optional information exposed for
- * visualisation/debugging.
- */
-struct RaySample {
-    std::size_t azimuthIndex{0};
-
-    double scanAzimuthRad{0.0};
-    double azimuthOffsetRad{0.0};
-    double elevationOffsetRad{0.0};
-
-    double antennaGain{0.0};
-    double sampleWeight{0.0};
-
-    Ray ray;
-
-    bool hit{false};
-    SurfaceHit surfaceHit;
-
-    double receivedPowerW{0.0};
-};
-
-struct ScanDebug {
-    std::vector<std::vector<RaySample>> raysByAzimuth;
+    ScanTiming timing;
 };
 
 }  // namespace fmcw_radar

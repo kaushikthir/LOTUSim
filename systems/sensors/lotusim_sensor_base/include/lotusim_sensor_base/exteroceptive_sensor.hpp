@@ -78,6 +78,14 @@ protected:
         const gz::sim::EntityComponentManager& ecm);
 
     /*
+     * Steps 2 and 3 of BeginExteroceptiveMeasurement without the
+     * update-rate check, for sensors that schedule their own
+     * measurements (e.g. a rotating radar measuring per azimuth).
+     */
+    void RefreshExteroceptiveScope(
+        const gz::sim::EntityComponentManager& ecm);
+
+    /*
      * Loads:
      *
      * <exteroceptive>

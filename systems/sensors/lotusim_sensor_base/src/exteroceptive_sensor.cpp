@@ -47,6 +47,14 @@ bool ExteroceptiveSensor::BeginExteroceptiveMeasurement(
         return false;
     }
 
+    RefreshExteroceptiveScope(ecm);
+
+    return true;
+}
+
+void ExteroceptiveSensor::RefreshExteroceptiveScope(
+    const gz::sim::EntityComponentManager& ecm)
+{
     m_sensor_world_pose =
         gz::sim::worldPose(
             m_sensor_entity,
@@ -56,8 +64,6 @@ bool ExteroceptiveSensor::BeginExteroceptiveMeasurement(
      * Refresh the broad-phase candidates for this measurement.
      */
     RefreshScope(ecm);
-
-    return true;
 }
 
 void ExteroceptiveSensor::LoadExteroceptiveParams(

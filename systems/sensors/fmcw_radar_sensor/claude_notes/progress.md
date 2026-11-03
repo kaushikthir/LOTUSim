@@ -1,0 +1,74 @@
+# Progress (newest first)
+
+## 2026-10-26 (later) — objectives from the lit review
+
+- User pasted the current lit review (= `~/Downloads/radar_lit_review_revised.tex`,
+  2026-10-21; the paste was cut off, so the rest was read from the file).
+- Wrote `objectives.md`: 8 groups (A output, B baseline, C calibration,
+  D extensions, E validation, F perception, G performance, H selection),
+  each checked against the code. Done: output contract, baseline, antenna,
+  PSF. Built but off: phase, coherent, noise, clutter. Open: aspect RCS,
+  multipath, Doppler bias, weather, written metrics (M2), detector/tracker,
+  multi-radar timing.
+- Updated README (mission = research question; section refs now §6.2 /
+  Tables 4–5), context.md (review path + section map), todo.md (objective IDs,
+  new proposals). No code changed; 49 tests still pass.
+
+## 2026-10-26 — notes folder, sources, recordings survey
+
+- Created `claude_notes/` + workspace-root `CLAUDE.md` pointer.
+- Saved Navtech CST antenna plots (`reference/mas10_cst_*.png`); checked the
+  antenna tables against them (elevation within ~1 dB at every peak/null;
+  azimuth uses the sidelobe envelope).
+- Saved the Navtech email (EIRP, SNR, temperature) as
+  `reference/navtech_email.md`; added a "sources" table to context.md.
+- Found the recordings' origin (Navtech "Example Marine datasets") and read
+  every file's config: only 4 files are MAS10 (MAR292D1); others are three
+  different set-ups with incomparable count levels (table in context.md).
+  Spotted a Navtech dataset with a corner-cube reflector (not downloaded).
+- Explained dB / dBi / dBW / dBm, gain (unitless, 30.2 dBi = 1047), EIRP,
+  and that Pt is derived, not given. User found dB concepts confusing:
+  go slowly, one idea per message.
+
+## 2026-10-23 — understanding the code, SURF source check
+
+- Walked the user through the library (scan loop, `calculate`, BVH, SURF,
+  dΩ, G vs g, ConfigLoader, scattering factory toggle, SeaGeometry).
+- Verified SURF against RadaRays source code (see context.md). Their C = 30
+  supports our n = 32; their A = 0.6 suggests our A = 0.05 may be low.
+- Published "MAS10 Radar Equation Map" artifact
+  (https://claude.ai/artifact/GnMCqYWqrxaLNwWkNXJKTm), incl. the RadaRays check.
+- Created `claude_notes/` (this folder) and a workspace-root `CLAUDE.md` pointer.
+
+## 2026-10-21 — dead code removed, config tidied (in src, user OK'd)
+
+- Deleted: `SurfaceGammaScatter`, `SincAntennaPattern`, `DebugRecorder`
+  (+ `ScanDebug*` arg on scan/scanAzimuths, `RaySample`/`ScanDebug` structs),
+  `mas10.json` (+ its test + CONFIG_NOTES section), ~180-line RCS reference
+  comment in `ConstantRcsScatter.cpp`, `tools/__pycache__`.
+- Tests that used surface_gamma now use SURF with A 0, D 1, n 0 (identical
+  maths), renamed `SurfAreaDensity.*`. **49 tests pass**, clean build.
+- `radar.json`: trailing comments `// [options]  file it affects`, header
+  lists refused combinations. New `configs/README.md` explains every key.
+  Values verified unchanged. `.vscode/settings.json` maps
+  `**/fmcw_radar/configs/*.json` to jsonc (no red squiggles).
+- LaTeX report `~/lotusim_ws/radar_report/radar_report.tex` restructured:
+  core equation chain + value/source tables in main body, reference in annexes.
+- User has NOT yet rebuilt/tested in Gazebo after these changes.
+
+## 2026-10-20 — port of SURF + targeted rays to src (awaiting Gazebo test)
+
+- src = lab library: EXT-SURF (`surf`), targeted sampling, adapter
+  `targetBounds()`. Lab evidence: targeted 0.1 m vs 15.5 M-ray grid
+  0.2/0.2/2.9 dB at 100/400/800 m, 127k rays & 0.08 s/rotation vs 1.78 M &
+  0.77 s for 55×81 grid. Range law: constant_rcs −17/−18, SURF −11/−12 dB per
+  doubling (physics −12, real ships −9 to −11).
+- Gallery commando peaks 100/200/400/800 m: V0 38/21/5/−12, old 30/12/−4/−18,
+  lab 33/22/10/−2 dB above noise.
+- Fog ship ≈ 1000 m² effective RCS; 28 m stand-in gives 1–20 m² → sim ships
+  likely 10–30× too faint (**estimate**; rests on fitted noise level).
+- Windfarm towers: sim too bright close, too dim far (lab 18 dB vs real 48 at
+  879 m); real slope −5.8 dB/doubling. **Unexplained.**
+- Small-target tracker (`small_targets.py`) failed (1,600+ noise tracks).
+
+Earlier history: `~/lotusim_ws/RADAR_HANDOFF.md` and `configs/CONFIG_NOTES.md`.

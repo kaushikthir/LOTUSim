@@ -2,6 +2,7 @@
 #include <cmath>
 #include <complex>
 #include <fmcw_radar/signal/FmcwRangeProcessor.hpp>
+#include <fmcw_radar/signal/MeasuredRangePsf.hpp>
 #include <stdexcept>
 #include <vector>
 
@@ -17,7 +18,42 @@ constexpr double SPEED_OF_LIGHT_MPS = 299792458.0;
 
 FmcwRangeProcessor::FmcwRangeProcessor(const FmcwRadarConfig& config)
     : config_(config)
+    , coherent_(config.measurement.accumulation == "coherent")
+    , hannPsf_(config.measurement.psf == "hann")
 {
+    rangeBinSpacingM_ = config_.rangeBinSizeM;
+
+    if (!(rangeBinSpacingM_ > 0.0)) {
+        throw std::invalid_argument("range_bin_size_m must be positive");
+    }
+
+    if (config.measurement.psf == "mas10_measured") {
+        /*
+         * Energy-normalised like the Hann response: a return's spread
+         * power sums to its own power.
+         */
+        const std::vector<double> oneSidedDb = mas10MeasuredRangePsfDb();
+        const std::size_t half = oneSidedDb.size() - 1;
+
+        measuredKernel_.resize(2 * half + 1);
+        double total = 0.0;
+
+        for (std::size_t i = 0; i < measuredKernel_.size(); ++i) {
+            const std::size_t offset = i > half ? i - half : half - i;
+            measuredKernel_[i] = std::pow(10.0, oneSidedDb[offset] / 10.0);
+            total += measuredKernel_[i];
+        }
+
+        for (double& share : measuredKernel_) {
+            share /= total;
+        }
+    }
+
+    // The waveform only matters for the Hann response.
+    if (!hannPsf_) {
+        return;
+    }
+
     const WaveformConfig& waveform = config_.waveform;
 
     if (waveform.model != "linear_fmcw") {
@@ -182,11 +218,15 @@ void FmcwRangeProcessor::process(
         return;
     }
 
-    std::vector<std::complex<double>> spectrum(profile.bins.size(), {0.0, 0.0});
+    std::vector<std::complex<double>> spectrum;
+
+    if (coherent_) {
+        spectrum.assign(profile.bins.size(), {0.0, 0.0});
+    }
 
     const double wavelengthM = SPEED_OF_LIGHT_MPS / config_.carrierFrequencyHz;
-
     const int halfWidth = static_cast<int>(maximumResponseHalfWidthBins_);
+    const auto binCount = static_cast<long long>(profile.bins.size());
 
     for (const RangeContribution& contribution : contributions) {
         if (!(contribution.rangeM >= 0.0) ||
@@ -202,56 +242,100 @@ void FmcwRangeProcessor::process(
         const double effectivePowerW =
             contribution.receivedPowerW * contribution.sampleWeight;
 
-        const double amplitude = std::sqrt(effectivePowerW);
-
         /*
-         * Fractional FFT-bin location of this target.
-         * A non-integer position naturally produces leakage
-         * according to the selected FFT window.
-         */
-        const double targetBin = contribution.rangeM / rangeBinSpacingM_;
-
-        const long long centreBin = std::llround(targetBin);
-
-        /*
-         * Round-trip carrier phase:
+         * Round-trip carrier phase (EXT-PHASE):
          *
          * phi = -4 pi R / lambda
          */
-        const double roundTripPhase = std::remainder(
-            -4.0 * PI * contribution.rangeM / wavelengthM,
-            2.0 * PI);
+        std::complex<double> targetAmplitude;
 
-        const std::complex<double> targetAmplitude =
-            std::polar(amplitude, roundTripPhase);
+        if (coherent_) {
+            const double roundTripPhase = std::remainder(
+                -4.0 * PI * contribution.rangeM / wavelengthM,
+                2.0 * PI);
+
+            targetAmplitude =
+                std::polar(std::sqrt(effectivePowerW), roundTripPhase);
+        }
+
+        /*
+         * Fractional FFT-bin location of this target.
+         */
+        const double targetBin = contribution.rangeM / rangeBinSpacingM_;
+
+        if (!measuredKernel_.empty()) {
+            // Centred on the return's own floor(R / dR) bin, as V0.
+            const auto bin = static_cast<long long>(std::floor(targetBin));
+            const auto half = static_cast<long long>(measuredKernel_.size() / 2);
+
+            for (long long offset = -half; offset <= half; ++offset) {
+                const long long outputBin = bin + offset;
+
+                if (outputBin < 0 || outputBin >= binCount) {
+                    continue;
+                }
+
+                profile.bins[static_cast<std::size_t>(outputBin)] +=
+                    effectivePowerW *
+                    measuredKernel_[static_cast<std::size_t>(offset + half)];
+            }
+
+            continue;
+        }
+
+        if (!hannPsf_) {
+            const auto bin = static_cast<long long>(std::floor(targetBin));
+
+            if (bin < 0 || bin >= binCount) {
+                continue;
+            }
+
+            if (coherent_) {
+                spectrum[static_cast<std::size_t>(bin)] += targetAmplitude;
+            } else {
+                profile.bins[static_cast<std::size_t>(bin)] += effectivePowerW;
+            }
+
+            continue;
+        }
+
+        /*
+         * A non-integer position naturally produces leakage
+         * according to the selected FFT window.
+         */
+        const long long centreBin = std::llround(targetBin);
 
         for (int offset = -halfWidth; offset <= halfWidth; ++offset) {
             const long long outputBin =
                 centreBin + static_cast<long long>(offset);
 
-            if (outputBin < 0 ||
-                outputBin >= static_cast<long long>(profile.bins.size())) {
+            if (outputBin < 0 || outputBin >= binCount) {
                 continue;
             }
 
             const double binOffset = targetBin - static_cast<double>(outputBin);
-
             const std::complex<double> response =
                 periodicHannResponse(binOffset);
-
             const double responsePower = std::norm(response);
 
             if (responsePower < responseFloorLinearPower_) {
                 continue;
             }
 
-            spectrum[static_cast<std::size_t>(outputBin)] +=
-                targetAmplitude * response;
+            if (coherent_) {
+                spectrum[static_cast<std::size_t>(outputBin)] +=
+                    targetAmplitude * response;
+            } else {
+                profile.bins[static_cast<std::size_t>(outputBin)] +=
+                    effectivePowerW * responsePower;
+            }
         }
     }
 
-    for (std::size_t bin = 0; bin < profile.bins.size(); ++bin) {
-        profile.bins[bin] = std::norm(spectrum[bin]);
+    if (coherent_) {
+        for (std::size_t bin = 0; bin < profile.bins.size(); ++bin) {
+            profile.bins[bin] = std::norm(spectrum[bin]);
+        }
     }
 }
 

@@ -5,6 +5,9 @@
 
 namespace fmcw_radar {
 
+/*
+ * Creates empty azimuth profiles with N_R = ceil(max_range / dR) bins.
+ */
 class RangeBinner {
 public:
     explicit RangeBinner(const FmcwRadarConfig& config);
@@ -12,15 +15,9 @@ public:
     AzimuthProfile makeProfile(double azimuthRad, double timestampSeconds)
         const;
 
-    void add(
-        AzimuthProfile& profile,
-        double rangeM,
-        double receivedPowerW,
-        double sampleWeight) const;
+    std::size_t binCount() const;
 
 private:
-    const FmcwRadarConfig& config_;
-
     std::size_t binCount_;
 };
 
