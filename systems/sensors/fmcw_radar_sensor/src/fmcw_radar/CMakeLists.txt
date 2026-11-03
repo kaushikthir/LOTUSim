@@ -53,6 +53,8 @@ add_library(
     src/signal/FmcwRangeProcessor.cpp
     src/signal/DopplerRangeBias.cpp
 
+    src/path/MultipathTracer.cpp
+
 
     src/antenna/TabulatedAntennaPattern.cpp
 

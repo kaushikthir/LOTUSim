@@ -189,6 +189,28 @@ FmcwRadarConfig loadRadarConfig(const std::string& filename)
     }
 
     // ========================================================
+    // MULTIPATH (EXT-MPATH)
+    // ========================================================
+
+    if (j.contains("multipath")) {
+        const auto& multipath = j.at("multipath");
+        MultipathConfig& m = config.multipath;
+
+        m.enabled = multipath.value("enabled", m.enabled);
+        m.maxBounces = multipath.value("max_bounces", m.maxBounces);
+        m.objectReflectionPower =
+            multipath.value("object_reflection_power", m.objectReflectionPower);
+        m.seaMirror = multipath.value("sea_mirror", m.seaMirror);
+        m.seaRadarHeightM = multipath.value("sea_radar_height_m", m.seaRadarHeightM);
+        m.seaPermittivityRe =
+            multipath.value("sea_permittivity_re", m.seaPermittivityRe);
+        m.seaPermittivityIm =
+            multipath.value("sea_permittivity_im", m.seaPermittivityIm);
+        m.seaRmsHeightM = multipath.value("sea_rms_height_m", m.seaRmsHeightM);
+        m.polarisation = multipath.value("polarisation", m.polarisation);
+    }
+
+    // ========================================================
     // NUMERICAL SAMPLING
     // ========================================================
 

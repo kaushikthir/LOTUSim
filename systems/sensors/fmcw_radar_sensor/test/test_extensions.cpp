@@ -6,7 +6,9 @@
  */
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <numeric>
 #include <string>
 #include <stdexcept>
@@ -16,6 +18,7 @@
 #include "fmcw_radar/antenna/ConstantAntennaPattern.hpp"
 #include "fmcw_radar/clutter/SeaClutter.hpp"
 #include "fmcw_radar/fmcw_radar.hpp"
+#include "fmcw_radar/path/MultipathTracer.hpp"
 #include "fmcw_radar/propagation/AtmosphericPropagation.hpp"
 #include "fmcw_radar/propagation/FreeSpacePropagation.hpp"
 #include "fmcw_radar/scattering/AspectRcsScatter.hpp"
@@ -388,6 +391,171 @@ TEST(ConfigValidation, RejectsInvalidAspectRcs)
     bad = mas10Config();
     bad.scatteringModel = "surf_and_aspect";
     EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
+}
+
+// ------------------------------------------------------------
+// EXT-MPATH
+// ------------------------------------------------------------
+
+FmcwRadarConfig multipathConfig(int bounces)
+{
+    FmcwRadarConfig config = mas10Config();
+    config.multipath.enabled = true;
+    config.multipath.maxBounces = bounces;
+    return config;
+}
+
+std::vector<Box> mixedScene()
+{
+    return {
+        {{0.0, 1.0, -150.0}, {2.0, 1.5, 8.0}, 0.3, 1, "ship_a"},
+        {{1.5, 1.0, -175.0}, {1.0, 1.0, 1.0}, 0.0, 2, "hidden"},
+        {{80.0, 0.5, -300.0}, {1.5, 1.0, 5.0}, -1.0, 3, "ship_b"},
+        {{250.0, 1.0, -250.0}, {4.0, 2.0, 0.2}, 0.7, 7, "wall_a"},
+        {{247.0, 1.0, -246.0}, {0.2, 2.0, 4.0}, 0.7, 8, "wall_b"},
+    };
+}
+
+/*
+ * 90 deg dihedral, vertical edge at (0, 0, -apex), opening towards the
+ * radar: two 4 m x 4 m walls at +-45 deg to the line of sight.
+ */
+std::vector<Box> dihedral(double apexM)
+{
+    const double r = std::sqrt(0.5);
+    return {
+        {{-2.0 * r, 0.0, -apexM + 2.0 * r}, {2.0, 2.0, 0.05}, -0.75 * M_PI, 1, "wall_l"},
+        {{2.0 * r, 0.0, -apexM + 2.0 * r}, {2.0, 2.0, 0.05}, -0.25 * M_PI, 2, "wall_r"},
+    };
+}
+
+TEST(Multipath, OneBounceWithoutSeaEqualsTheCurrentOutput)
+{
+    const BoxScene scene(mixedScene());
+    const RadarFrame off = FmcwRadar(mas10Config()).scan(scene, RadarPose{}, 0.0);
+    const RadarFrame one = FmcwRadar(multipathConfig(1)).scan(scene, RadarPose{}, 0.0);
+
+    ASSERT_EQ(off.profiles.size(), one.profiles.size());
+    EXPECT_GT(framePower(off), 0.0);
+    for (std::size_t k = 0; k < off.profiles.size(); ++k) {
+        ASSERT_EQ(off.profiles[k].bins, one.profiles[k].bins) << "azimuth " << k;
+    }
+}
+
+TEST(Multipath, DihedralGetsBrighterAndEchoesAtItsCorner)
+{
+    const AzimuthProfile direct =
+        scanBoresight(multipathConfig(1), dihedral(300.0)).profiles.front();
+    const AzimuthProfile bounced =
+        scanBoresight(multipathConfig(2), dihedral(300.0)).profiles.front();
+
+    const double directPower = profilePowerOf(direct);
+    const double bouncedPower = profilePowerOf(bounced);
+    EXPECT_GT(bouncedPower, 10.0 * directPower);
+
+    // Every double-bounce path in a 90 deg dihedral is as long as the
+    // trip to its corner and back: the inner corner is 0.05 * sqrt(2)
+    // in front of the walls' centre-plane apex.
+    AzimuthProfile extraOnly = bounced;
+    for (std::size_t b = 0; b < extraOnly.bins.size(); ++b) {
+        extraOnly.bins[b] -= direct.bins[b];
+    }
+    EXPECT_NEAR(centroidM(extraOnly, 0.155), 300.0 - 0.05 * std::sqrt(2.0), 0.155);
+}
+
+TEST(Multipath, SeaReflectivityFresnelAndRoughness)
+{
+    FmcwRadarConfig config = multipathConfig(2);
+    config.multipath.seaRmsHeightM = 0.0;
+    const ConstantAntennaPattern antenna;
+    const MultipathTracer smooth(config, antenna);
+
+    // eps = 9.50 - j18.39: H nearly total at grazing, V much lower at 10 deg.
+    EXPECT_NEAR(smooth.seaReflectivity(1.0 * M_PI / 180.0), 0.987, 0.002);
+    EXPECT_NEAR(smooth.seaReflectivity(10.0 * M_PI / 180.0), 0.878, 0.002);
+    config.multipath.polarisation = "V";
+    EXPECT_NEAR(MultipathTracer(config, antenna).seaReflectivity(10.0 * M_PI / 180.0),
+                0.085, 0.002);
+
+    // 0.1 m RMS waves at 3.9 mm wavelength: gone above ~0.5 deg.
+    config.multipath.polarisation = "H";
+    config.multipath.seaRmsHeightM = 0.1;
+    const MultipathTracer rough(config, antenna);
+    EXPECT_NEAR(rough.seaReflectivity(0.1 * M_PI / 180.0) / 0.999, 0.731, 0.01);
+    EXPECT_LT(rough.seaReflectivity(1.0 * M_PI / 180.0), 1e-12);
+}
+
+TEST(Multipath, SeaMirrorAddsEchoesOnlyFromASmoothSea)
+{
+    // Radar 4 m above the sea; target 6 m tall standing in the sea.
+    const Box target{{0.0, -1.0, -150.5}, {2.0, 3.0, 0.5}, 0.0, 1, "hull"};
+
+    FmcwRadarConfig smooth = multipathConfig(2);
+    smooth.multipath.seaMirror = true;
+    smooth.multipath.seaRadarHeightM = 4.0;
+    smooth.multipath.seaRmsHeightM = 0.0;
+
+    FmcwRadarConfig rough = smooth;
+    rough.multipath.seaRmsHeightM = 0.25;
+
+    const double plain = framePower(scanBoresight(mas10Config(), {target}));
+    const double withSmooth = framePower(scanBoresight(smooth, {target}));
+    const double withRough = framePower(scanBoresight(rough, {target}));
+
+    // The hull sits entirely above the sea here, so the smooth sea only
+    // adds mirror paths; a rough sea at ~1.5 deg grazing adds nothing.
+    EXPECT_GT(withSmooth, 1.5 * plain);
+    EXPECT_NEAR(withRough / plain, 1.0, 1e-6);
+
+    // Part of the hull below the waterline: rays that reach the sea
+    // first lose their direct return.
+    Box deep = target;
+    deep.centre.y = -4.0;  // y from -7 to -1, sea at -4
+    const double deepPlain = framePower(scanBoresight(mas10Config(), {deep}));
+    const double deepRough = framePower(scanBoresight(rough, {deep}));
+    EXPECT_LT(deepRough, 0.8 * deepPlain);
+}
+
+TEST(ConfigValidation, RejectsInvalidMultipath)
+{
+    FmcwRadarConfig bad = multipathConfig(0);
+    EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
+
+    bad = multipathConfig(2);
+    bad.multipath.objectReflectionPower = 1.5;
+    EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
+
+    bad = multipathConfig(2);
+    bad.scatteringModel = "aspect_rcs";
+    EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
+}
+
+// Not a check: prints the cost of multipath on the mixed scene.
+TEST(Multipath, ReportRuntime)
+{
+    const BoxScene scene(mixedScene());
+    SeaGeometry sea;
+    sea.radarHeightM = 4.0;
+
+    const auto time = [&](const FmcwRadarConfig& config) {
+        const FmcwRadar radar(config);
+        const RadarFrame frame = radar.scan(scene, RadarPose{}, 0.0, sea);
+        return std::make_pair(frame.timing.totalMs, frame.timing.hitCount);
+    };
+
+    FmcwRadarConfig withSea = multipathConfig(2);
+    withSea.multipath.seaMirror = true;
+    withSea.multipath.seaRmsHeightM = 0.0;
+
+    const auto [off, offHits] = time(mas10Config());
+    const auto [two, twoHits] = time(multipathConfig(2));
+    const auto [three, threeHits] = time(multipathConfig(3));
+    const auto [sea2, seaHits] = time(withSea);
+
+    std::printf("multipath runtime, one rotation, box scene: off %.1f ms (%zu returns), "
+                "2 bounces %.1f ms (%zu), 3 bounces %.1f ms (%zu), 2 + smooth sea "
+                "%.1f ms (%zu)\n",
+                off, offHits, two, twoHits, three, threeHits, sea2, seaHits);
 }
 
 }  // namespace

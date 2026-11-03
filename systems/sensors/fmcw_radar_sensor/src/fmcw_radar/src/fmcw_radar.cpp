@@ -12,6 +12,7 @@
 #include <fmcw_radar/scan/BeamGeometry.hpp>
 #include <fmcw_radar/scan/ScanController.hpp>
 #include <fmcw_radar/signal/DopplerRangeBias.hpp>
+#include <fmcw_radar/path/MultipathTracer.hpp>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -83,6 +84,10 @@ FmcwRadar::FmcwRadar(const FmcwRadarConfig& config)
 
     if (config_.doppler.enabled) {
         doppler_ = std::make_unique<DopplerRangeBias>(config_);
+    }
+
+    if (config_.multipath.enabled) {
+        multipath_ = std::make_unique<MultipathTracer>(config_, *antenna_);
     }
 
     /*
@@ -238,14 +243,44 @@ RadarFrame FmcwRadar::scanAzimuths(
 
     stageStart = Clock::now();
 
-    const std::vector<RayTraceResult> traceResults =
-        scene.traceNearestBatch(rays);
+    std::vector<RayTraceResult> traceResults = scene.traceNearestBatch(rays);
 
     frame.timing.intersectionMs = millisecondsSince(stageStart);
 
     if (traceResults.size() != rays.size()) {
         throw std::runtime_error(
             "Scene batch result count does not match radar ray count");
+    }
+
+    /*
+     * EXT-MPATH: bounce chains and sea-mirror returns, per profile. Rays
+     * that reach the sea first lose their direct hit here.
+     */
+    std::vector<std::vector<RangeContribution>> multipathReturns;
+
+    if (multipath_) {
+        std::vector<MultipathTracer::PrimaryRay> primary;
+        primary.reserve(rays.size());
+
+        for (std::size_t local = 0; local < count; ++local) {
+            const std::vector<BeamSample>& beamSamples =
+                targeted ? azimuthSamples[local] : gridSamples;
+            const std::vector<double>& gains =
+                targeted ? azimuthGains[local] : sampleGains_;
+
+            for (std::size_t s = 0; s < beamSamples.size(); ++s) {
+                primary.push_back({local, steps[local].azimuthRad, gains[s],
+                                   beamSamples[s].weight, beamSamples[s].solidAngleSr});
+            }
+        }
+
+        const double seaHeight = sea.radarHeightM > 0.0
+                                     ? sea.radarHeightM
+                                     : config_.multipath.seaRadarHeightM;
+
+        multipathReturns.resize(count);
+        multipath_->trace(scene, pose, seaHeight, returnModel, areaDensity, rays,
+                          traceResults, primary, multipathReturns);
     }
 
     /*
@@ -305,6 +340,12 @@ RadarFrame FmcwRadar::scanAzimuths(
 
 
             ++rayIndex;
+        }
+
+        if (multipath_) {
+            const std::vector<RangeContribution>& bounced = multipathReturns[local];
+            rangeContributions.insert(
+                rangeContributions.end(), bounced.begin(), bounced.end());
         }
 
         if (perTarget) {

@@ -147,6 +147,34 @@ FmcwRadarConfig resolveAndValidate(const FmcwRadarConfig& config)
             "doppler chirp_duration_s and bandwidth_hz must be positive");
     }
 
+    if (resolved.multipath.enabled) {
+        const MultipathConfig& m = resolved.multipath;
+
+        require(
+            m.maxBounces >= 1 && m.maxBounces <= 6,
+            "multipath max_bounces must be 1..6 (1 = first hit only)");
+
+        require(
+            m.objectReflectionPower >= 0.0 && m.objectReflectionPower <= 1.0,
+            "multipath object_reflection_power must be 0..1");
+
+        require(
+            m.polarisation == "H" || m.polarisation == "V",
+            "multipath polarisation must be \"H\" or \"V\"");
+
+        require(
+            m.seaRmsHeightM >= 0.0 && m.seaPermittivityIm >= 0.0 &&
+                m.seaRadarHeightM >= 0.0,
+            "multipath sea_rms_height_m, sea_permittivity_im and "
+            "sea_radar_height_m must not be negative");
+
+        // Aspect RCS already stands for the whole vessel, bounces included.
+        require(
+            resolved.scatteringModel != "aspect_rcs",
+            "multipath works per surface; use it with \"surf\" or "
+            "\"constant_rcs\", not \"aspect_rcs\" (whole-vessel RCS)");
+    }
+
     const ClutterConfig& clutter = resolved.clutter;
 
     require(

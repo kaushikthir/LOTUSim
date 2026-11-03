@@ -56,6 +56,18 @@
         "bandwidth_hz": 967072445.1612903       // c / (2 x 0.155 m), assumes bin = resolution
     },
 
+    "multipath": {                              // EXT-MPATH, module M2.2 (path); not with aspect_rcs
+        "enabled": false,                       // [false | true]  path/MultipathTracer.cpp, fmcw_radar.cpp
+        "max_bounces": 2,                       // surfaces per path incl. the first hit; 1 = first hit only
+        "object_reflection_power": 0.8,         // power kept per mirror bounce (ASSUMPTION)
+        "sea_mirror": false,                    // [false | true]  flat sea under a LEVEL radar; rays reaching it reflect
+        "sea_radar_height_m": 0.0,              // used only if [adapter] gives no height (it gives sensor z - clutter.sea_surface_z_m)
+        "sea_permittivity_re": 9.50,            // ITU-R P.527-6, sea water 76.5 GHz, 20 C, 35 ppt: 9.50 - j18.39
+        "sea_permittivity_im": 18.39,
+        "sea_rms_height_m": 0.1,                // RMS wave height (Ament roughness); 0.1 m kills the mirror above ~0.5 deg grazing
+        "polarisation": "H"                     // [H | V]  MAS10 polarisation unknown
+    },
+
     "numerical_sampling": {
         "horizontal_half_span_deg": 2.7,        // sampling/GridBeamSampler.cpp, sampling/TargetedSampler.cpp
         "vertical_half_span_deg": 8.0,          // sampling/GridBeamSampler.cpp, sampling/TargetedSampler.cpp

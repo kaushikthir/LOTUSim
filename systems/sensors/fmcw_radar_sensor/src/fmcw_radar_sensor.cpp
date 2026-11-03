@@ -495,6 +495,23 @@ bool FmcwRadarSensor::CustomSensorLoad(const sdf::Sensor& sensor_sdf)
                 loaded.aspectRcs.models.size());
         }
 
+        if (loaded.multipath.enabled) {
+            m_logger->info(
+                "FmcwRadarSensor [{}]: multipath on: max_bounces {}, object reflection "
+                "{}, sea_mirror {} (rms {} m, eps {} - j{}, pol {}); each segment "
+                "capped at max_range_m by this adapter",
+                m_sensor_name,
+                loaded.multipath.maxBounces,
+                loaded.multipath.objectReflectionPower,
+                loaded.multipath.seaMirror,
+                loaded.multipath.seaRmsHeightM,
+                loaded.multipath.seaPermittivityRe,
+                loaded.multipath.seaPermittivityIm,
+                loaded.multipath.polarisation);
+        } else {
+            m_logger->info("FmcwRadarSensor [{}]: multipath=off", m_sensor_name);
+        }
+
         if (loaded.doppler.enabled) {
             m_logger->info(
                 "FmcwRadarSensor [{}]: doppler range bias on: sweep {}, chirp {} s, "

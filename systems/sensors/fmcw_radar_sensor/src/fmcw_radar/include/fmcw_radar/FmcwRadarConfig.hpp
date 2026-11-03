@@ -154,6 +154,47 @@ struct DopplerConfig {
     double bandwidthHz{967072445.1612903};
 };
 
+struct MultipathConfig {
+    /*
+     * EXT-MPATH (lit review eqs. 5.19-5.21, adapted by the user: bounces
+     * are mirrors, not the SOARS N-scatterer formula). Each hit spawns a
+     * mirror ray; the last scatterer returns to the radar directly
+     * (shadow ray checked) and, with sea_mirror, via the sea. Power
+     *
+     *     Pt G g_out F(L_T) sigma(L_T) F(R_R) Ae g_back Gamma w
+     *
+     * L_T outgoing length, R_R return length, Gamma the product of the
+     * power reflection coefficients, binned at (L_T + R_R) / 2.
+     */
+    bool enabled{false};
+
+    // Surfaces met by one path, the first hit included; 1 = first hit only.
+    int maxBounces{2};
+
+    // Power kept at each object mirror bounce. ASSUMPTION.
+    double objectReflectionPower{0.8};
+
+    /*
+     * Flat sea plane radar_height below the radar (valid only while the
+     * radar is level). Rays that reach the sea before an object reflect
+     * there instead of returning directly.
+     */
+    bool seaMirror{false};
+
+    // Used when the scene gives no radar height (SeaGeometry) [m].
+    double seaRadarHeightM{0.0};
+
+    // Sea water eps = re - j im, ITU-R P.527-6 at 76.5 GHz, 20 C, 35 ppt.
+    double seaPermittivityRe{9.50};
+    double seaPermittivityIm{18.39};
+
+    // RMS wave height for the Ament roughness factor [m].
+    double seaRmsHeightM{0.1};
+
+    // "H" or "V" (MAS10 polarisation unknown).
+    std::string polarisation{"H"};
+};
+
 struct WaveformConfig {
     /*
      * Linear FMCW waveform and range-processing configuration.
@@ -318,6 +359,8 @@ struct FmcwRadarConfig {
     WeatherConfig weather;
 
     DopplerConfig doppler;
+
+    MultipathConfig multipath;
 
     // EXT-SURF parameters: diffuse A, specular D, exponent n, R_eff.
     double surfDiffuse{0.05};

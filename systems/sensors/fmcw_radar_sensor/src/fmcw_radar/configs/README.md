@@ -71,6 +71,14 @@ before they were added (checked by `test/test_regression.cpp`).
 | `scattering_model: aspect_rcs` | (`surf`) | one RCS per vessel from its viewing angle, shared over its rays (EXT-ASPECT); replaces `surf`, never combined | `surf`, `constant_rcs`, `aspect_rcs` | `scattering/AspectRcsScatter.cpp`, `fmcw_radar.cpp` |
 | `aspect_rcs.default` | 100 m² flat | σ(ψ) table [[deg, m²], …] for unlisted models; **placeholder** | 0 = bow-on, 180 = stern-on | `scattering/AspectRcsScatter.cpp` |
 | `aspect_rcs.models` | {} | per-model tables, by Gazebo model name, then asset name; make one with `radar_lab/aspect_tool` | | same |
+| `multipath.enabled` | false | rays bounce like mirrors; last surface echoes back directly and via the sea (EXT-MPATH) | true/false; not with `aspect_rcs` | `path/MultipathTracer.cpp`, `fmcw_radar.cpp` |
+| `multipath.max_bounces` | 2 | surfaces per path, first hit included (1 = same as off) | 1–6 | same |
+| `multipath.object_reflection_power` | 0.8 | power kept per object bounce (**assumption**) | 0–1 | same |
+| `multipath.sea_mirror` | false | flat sea mirror under a level radar | true/false | same |
+| `multipath.sea_radar_height_m` | 0 | radar height if the scene gives none | m | same |
+| `multipath.sea_permittivity_re` / `_im` | 9.50 / 18.39 | sea water ε (ITU-R P.527-6, 76.5 GHz, 20 °C, 35 ppt) | | same |
+| `multipath.sea_rms_height_m` | 0.1 | wave roughness; at 77 GHz even 0.1 m removes the mirror except at very low grazing | m | same |
+| `multipath.polarisation` | `H` | sea Fresnel polarisation (MAS10 unknown) | `H`, `V` | same |
 | `doppler.enabled` | false | moving targets shift in range: ΔR = f_c·v_r·T/B (EXT-DOPPLER) | true/false | `signal/DopplerRangeBias.cpp`, `fmcw_radar.cpp`; velocity from *adapter* |
 | `doppler.sweep` | `up` | chirp direction (MAS10 unknown) | `up` (away = farther), `down`, `triangle` (no shift) | `signal/DopplerRangeBias.cpp` |
 | `doppler.chirp_duration_s` | 0.00125 | chirp length T (MAS10 unknown; upper bound) | s | same |
