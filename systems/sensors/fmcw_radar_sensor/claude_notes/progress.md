@@ -1,5 +1,30 @@
 # Progress (newest first)
 
+## 2026-11-03 — RADAR_EXTENSIONS_TASK_1 (paused at ~95% context)
+
+Task file: user's `RADAR_EXTENSIONS_TASK_1.md` (build EXT-WEATHER, DOPPLER,
+ASPECT, MPATH in **src**, all off by default, commit after each).
+Branch `radar-extensions` in `~/lotusim_ws/src/LOTUSim` (main untouched).
+
+- c332067 snapshot of all previously uncommitted work (incl. claude_notes).
+- 5912c24 `test/test_regression.cpp` + `test/BoxScene.hpp`: FNV hash of every
+  bin, 6 configs; baseline `test/data/regression_baseline.txt` recorded from
+  the unchanged library. Starting point was **49** tests (handoff said 50; stale).
+- 8ced08d **EXT-WEATHER done**: `propagation/AtmosphericPropagation`, gas +
+  P.838-3 rain + P.840 fog (K_l 2.896 @15 C, 2.486 @25 C — matches itur values
+  from the task; itur itself not installed). Clutter gets same loss. 5 tests.
+- 3ff1193 **EXT-DOPPLER done**: `signal/DopplerRangeBias`, `SurfaceHit::velocity`,
+  `RangeContribution::rangeOffsetM` (bin only). Adapter fills velocity from
+  WorldLinear/AngularVelocity of the model's velocity link minus the radar's
+  (**untested in Gazebo**). 0.989 m @10 m/s. 4 tests.
+- 45cd8b3 **EXT-ASPECT WIP**: `scattering/AspectRcsScatter`, `isPerTarget()`,
+  per-object weight normalisation in `fmcw_radar.cpp`, `SurfaceHit::modelForward`,
+  config/loader/validation/radar.json. **2 tests fail** (not investigated):
+  `AspectRcs.VesselPowerIndependentOfRayCount`, `AspectRcs.PowerFollowsTheTable`.
+- Regression hashes unchanged after every step; adapter compiles.
+- Build/test helper used: see context.md build command, plus
+  `./test_fmcw_radar_regression` (same LD_LIBRARY_PATH).
+
 ## 2026-10-26 (later) — objectives from the lit review
 
 - User pasted the current lit review (= `~/Downloads/radar_lit_review_revised.tex`,
