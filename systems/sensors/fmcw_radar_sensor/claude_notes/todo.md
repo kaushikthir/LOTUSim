@@ -1,17 +1,15 @@
 # To do
 
-## Resume first: RADAR_EXTENSIONS_TASK_1 (branch `radar-extensions`)
+## Extensions task (branch `radar-extensions`) — done 2026-11-03
 
-1. Fix the 2 failing EXT-ASPECT tests (`test/test_extensions.cpp`); then
-   adapter fills `hit.modelForward` (model +X = bow, ASSUMPTION; only when
-   scattering_model is aspect_rcs) and logs aspect settings; commit (amend WIP).
-2. `radar_lab/aspect_tool/` (own CMake, add_subdirectory of the **src**
-   library, copy BenchScene/meshTriangles from bench/radar_bench.cpp, set
-   objectId): σ(ψ) = Σ_az P_surf / Σ_az P_aspect(1 m²) per aspect. Run on commando.
-3. EXT-MPATH (task section 4), `max_bounces 1 + no sea` must equal current output.
-4. Results note `radar_lab/results/extensions_2026-11/`, CONFIG_NOTES.md section,
-   objectives D1/D5/D6/D10 status, summary to the user (assumptions list).
-
+All four built, off by default, 71 tests + regression pass. Open:
+- User: Gazebo test with everything off (expect the same picture as before),
+  then each switch alone. Rebuild all four packages first.
+- User: confirm Gazebo models face +X (bow) for aspect_rcs; check the start-up
+  log shows the `weather=off / doppler=off / multipath=off` lines.
+- Decide whether to merge `radar-extensions` into main.
+- Ask Navtech: chirp duration, bandwidth, sweep direction, polarisation.
+- Calibrate: aspect tables and SURF against real ships (still todo #1).
 
 ## Waiting on the user
 

@@ -1,5 +1,20 @@
 # Progress (newest first)
 
+## 2026-11-03 (later) — extensions finished
+
+- 2 aspect tests were the tests' fault / a real flaw: (1) MAS10 antenna table
+  drops ~0.1 dB within 0.07 deg, so the absolute check now uses a constant
+  antenna (within 0.2 %); (2) psi per ray varied over the hull -> psi now from
+  the vessel origin (`SurfaceHit::modelPosition`).
+- c475e17 EXT-ASPECT complete (adapter bow = model +X, assumption, + position).
+- `~/lotusim_ws/radar_lab/aspect_tool/` builds against the **src** library
+  (needs `-Wl,--disable-new-dtags`, else the installed .so loads and segfaults).
+  Commando table saved in `radar_lab/results/extensions_2026-11/`.
+- dc21e56 EXT-MPATH: `path/MultipathTracer`; sea eps 9.50 - j18.39 computed from
+  ITU-R P.527-6 eqs. 14-27 (PDF text read locally); SURF bistatic half vector.
+  An old SURF test passed a zero return direction -> zero now means monostatic.
+- Final: 71 unit tests + regression pass; adapter compiles; nothing run in Gazebo.
+
 ## 2026-11-03 — RADAR_EXTENSIONS_TASK_1 (paused at ~95% context)
 
 Task file: user's `RADAR_EXTENSIONS_TASK_1.md` (build EXT-WEATHER, DOPPLER,

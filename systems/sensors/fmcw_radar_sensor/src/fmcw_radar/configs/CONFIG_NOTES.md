@@ -304,18 +304,35 @@ platform tilt, Doppler.
 
 ---
 
+## Extensions added 2026-11 (built, all off in `radar.json`)
+
+Branch `radar-extensions`, one commit each. With every switch off the output is
+bit-identical to the previous version (`test/test_regression.cpp`: FNV hash of
+every bin over 6 configurations, baseline recorded before the work). Not yet
+tested in Gazebo. Results note: `~/lotusim_ws/radar_lab/results/extensions_2026-11/`.
+
+| Extension | Module | Switch | Source of the numbers | Assumptions / limits |
+|---|---|---|---|---|
+| EXT-WEATHER | M2.2 | `weather.enabled` | gas 0.35 dB/km (ITU-R P.676, user's itur run); rain k 1.1253 α 0.7188 H (P.838-3); fog K_l double-Debye (P.840), 2.896 at 15 °C — **computed, matches itur** | α uniform along the path; no rain clutter (backscatter); clutter gets the same loss |
+| EXT-DOPPLER | M2.2 | `doppler.enabled` | ΔR = f_c v_r T / B (Richards 2014) | **chirp 1.25 ms, B 967 MHz, sweep "up" all assumed** (MAS10 unknown); bin only, power at true R; velocity from the adapter (physics plugin's base-link velocity), 0 for static models |
+| EXT-ASPECT | M2.1 | `scattering_model: aspect_rcs` | σ(ψ) table per model; ψ from the vessel origin; w_i/Σw_j per vessel per azimuth (eq. 5.18) | **default table is a 100 m² placeholder**; bow = model +X; tables from `radar_lab/aspect_tool` inherit SURF's (uncalibrated) level; refused with multipath |
+| EXT-MPATH | M2.2 | `multipath.enabled` | mirror bounces (user's adaptation of eqs. 5.19–5.21); sea ε 9.50 − j18.39 (ITU-R P.527-6, 76.5 GHz, 20 °C, 35 ppt — **computed**) | object reflection 0.8 **assumed**; flat sea under a level radar; object-object paths one way only (up to 3 dB low); no diffraction; no Doppler on bounced returns; SURF bistatic = Blinn-Phong half vector (our addition) |
+
+Results worth knowing:
+- 20 mm/h rain costs 19.4 dB two-way over 1 km; dry gas only 0.7 dB.
+- A 10 m/s receding target moves 0.99 m (6.4 bins) with the assumed chirp.
+- Commando σ(ψ) from SURF at 300 m: 0.6–6.8 m², peaks broadside (90°) and bow-on.
+- At 77 GHz a 0.1 m RMS sea removes the sea mirror above ~0.5° grazing
+  (power factor 4e-4 at 0.5°, 3e-14 at 1°); with a 2 m mount that is beyond
+  ~230 m only, i.e. sea multipath can only matter near maximum range.
+- Cost on the box test scene: multipath 2 bounces +34 %, 3 bounces +44 %,
+  2 + smooth sea +127 % per rotation.
+
 ## Not built yet (Table 5)
 
 | Extension | § | Would need |
 |---|---|---|
-| EXT-ASPECT σ(ψ) per vessel | 5.3.1 eq. 49–50 | 77 GHz RCS-vs-aspect tables per vessel |
-| EXT-MPATH | 5.3.3 eq. 51–54 | recursive rays; a sea surface to bounce off |
-| EXT-DOPPLER range bias | 5.3.4 eq. 55–59 | MAS10 chirp B and T_chirp (upper bound only) |
-| EXT-WEATHER | 5.3.7 eq. 64 | ITU rain / gas attenuation at 77 GHz |
 | EXT-GEOM | 5.3.2 | detailed meshes (works today with any mesh collision) |
-
-SURF is built (`"surf"`); ASPECT would be another option of
-`"scattering_model"` — they are mutually exclusive (§5.3.1).
 
 ---
 

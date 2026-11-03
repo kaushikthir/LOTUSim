@@ -90,6 +90,7 @@ before they were added (checked by `test/test_regression.cpp`).
 - `max` with any `psf` other than `none`
 - `mas10_measured` with `coherent`
 - `constant` antenna with spans wider than 0.9 / 8
+- `multipath.enabled` with `scattering_model: aspect_rcs` (aspect RCS is already the whole vessel)
 
 ## Back to V0
 

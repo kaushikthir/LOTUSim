@@ -126,16 +126,16 @@ that its contribution can be measured separately.
 
 | # | Extension | Status | Evidence / gap |
 |---|---|---|---|
-| D1 | Aspect-dependent vessel RCS σ(ψ), one value per vessel spread over its hits | **open** | not built; needs 76.5 GHz RCS data per aspect angle (Li et al. used 9 GHz) |
+| D1 | Aspect-dependent vessel RCS σ(ψ), one value per vessel spread over its hits | **built, off** (2026-11-03) | `scattering_model: aspect_rcs`; default table a 100 m² **placeholder**; `radar_lab/aspect_tool` makes σ(ψ) from a mesh via SURF (commando 0.6–6.8 m²); still needs 76.5 GHz RCS data to calibrate |
 | D2 | Local surface response η = R_eff[A + D cosⁿα] (EXT-SURF) | **done, uncalibrated** | `surf` in use; review says D1 and D2 are alternatives, never combined. Our σ = η·R²·dΩ is our own step (see `context.md` → SURF) |
 | D3 | Detailed vessel geometry | **partial** | depends on each model's collision mesh; detail vs cost not evaluated |
 | D4 | Own-ship roll / pitch | **partial** | radar is fixed to the hull, so it already tilts if the hull rolls. Test scenes have no waves (no xdyn), so this is untested |
-| D5 | Multipath (bounces, bistatic path power) | **open** | first hit only |
-| D6 | Doppler-induced range bias ΔR = c·f_D/(2S) | **open** | MAS10 chirp parameters unknown; review estimates ~1 m (≈6 bins) at 10 m/s (**estimate**) |
+| D5 | Multipath (bounces, bistatic path power) | **built, off** (2026-11-03) | `multipath`: mirror bounces + optional flat sea mirror (P.527-6 ε); reflection 0.8 assumed; not compared with recordings; candidate for the windfarm far-range slope |
+| D6 | Doppler-induced range bias ΔR = c·f_D/(2S) | **built, off** (2026-11-03) | `doppler`; 0.99 m at 10 m/s with **assumed** chirp 1.25 ms / B 967 MHz / up-sweep; adapter velocity untested in Gazebo |
 | D7 | Phase z = √P·e^{jφ} | **built, off** | `phase` switch |
 | D8 | Coherent interference \|Σz\|² | **built, off** | accumulation `coherent`; candidate for the 11–41 dB rotation-to-rotation flicker |
 | D9 | Antenna response G(θ, φ) | **done** | `mas10_estimated` from Navtech CST plots; matches real azimuth response within ~1 dB (**measured**) |
-| D10 | Weather attenuation | **open** | not built |
+| D10 | Weather attenuation | **built, off** (2026-11-03) | `weather`: ITU gas (P.676) + rain (P.838-3) + fog (P.840, matches itur); clutter attenuated too |
 | D11 | Sensor PSF (range-only while beam sampling is on) | **done** | see C2 |
 | D12 | Receiver noise I + N | **built, off** | `thermal` |
 | D13 | Sea clutter I + C_sea | **built, off** | GIT σ⁰ + K-distribution; low priority |
