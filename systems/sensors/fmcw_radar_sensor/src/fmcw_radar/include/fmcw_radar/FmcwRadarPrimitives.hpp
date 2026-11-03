@@ -56,6 +56,12 @@ struct SurfaceHit {
 
     std::int32_t materialId{-1};
     std::string materialName;
+
+    /*
+     * Velocity of the hit point relative to the radar, in the radar
+     * frame [m/s] (EXT-DOPPLER). 0 when the scene does not know it.
+     */
+    Vec3 velocity;
 };
 /*
  * Result for one ray in a batched scene query.

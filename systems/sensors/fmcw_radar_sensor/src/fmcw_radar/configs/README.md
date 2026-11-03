@@ -68,6 +68,10 @@ before they were added (checked by `test/test_regression.cpp`).
 | `weather.rain_k` / `rain_alpha` | 1.1253 / 0.7188 | rain law k·R^α at 76.5 GHz (ITU-R P.838-3) | H as given; V 1.1208 / 0.7082 | same |
 | `weather.fog_liquid_water_g_m3` | 0 | fog water content | g/m³; 0.05 moderate, 0.5 thick | same |
 | `weather.fog_temperature_c` | 15 | fog temperature (ITU-R P.840) | −40…50 °C | same |
+| `doppler.enabled` | false | moving targets shift in range: ΔR = f_c·v_r·T/B (EXT-DOPPLER) | true/false | `signal/DopplerRangeBias.cpp`, `fmcw_radar.cpp`; velocity from *adapter* |
+| `doppler.sweep` | `up` | chirp direction (MAS10 unknown) | `up` (away = farther), `down`, `triangle` (no shift) | `signal/DopplerRangeBias.cpp` |
+| `doppler.chirp_duration_s` | 0.00125 | chirp length T (MAS10 unknown; upper bound) | s | same |
+| `doppler.bandwidth_hz` | 9.67e8 | sweep bandwidth B (from 0.155 m bins) | Hz | same |
 
 ## Refused combinations
 

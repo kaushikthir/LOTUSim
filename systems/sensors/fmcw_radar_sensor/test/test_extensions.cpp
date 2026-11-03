@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <numeric>
+#include <string>
 #include <stdexcept>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "fmcw_radar/fmcw_radar.hpp"
 #include "fmcw_radar/propagation/AtmosphericPropagation.hpp"
 #include "fmcw_radar/propagation/FreeSpacePropagation.hpp"
+#include "fmcw_radar/signal/DopplerRangeBias.hpp"
 
 namespace {
 
@@ -31,6 +33,11 @@ double framePower(const RadarFrame& frame)
         total += std::accumulate(profile.bins.begin(), profile.bins.end(), 0.0);
     }
     return total;
+}
+
+double profilePowerOf(const AzimuthProfile& profile)
+{
+    return std::accumulate(profile.bins.begin(), profile.bins.end(), 0.0);
 }
 
 // MAS10-like settings: tabulated antenna, SURF, targeted rays, direct cells.
@@ -161,6 +168,84 @@ TEST(ConfigValidation, RejectsInvalidWeather)
     // Invalid values are ignored while weather is off.
     bad.weather.enabled = false;
     EXPECT_NO_THROW(FmcwRadar{bad});
+}
+
+// ------------------------------------------------------------
+// EXT-DOPPLER
+// ------------------------------------------------------------
+
+// Power-weighted mean range of one profile [m].
+double centroidM(const AzimuthProfile& profile, double binM)
+{
+    double weighted = 0.0;
+    double total = 0.0;
+    for (std::size_t b = 0; b < profile.bins.size(); ++b) {
+        weighted += profile.bins[b] * (static_cast<double>(b) + 0.5) * binM;
+        total += profile.bins[b];
+    }
+    return weighted / total;
+}
+
+FmcwRadarConfig dopplerConfig(const std::string& sweep)
+{
+    FmcwRadarConfig config = mas10Config();
+    config.doppler.enabled = true;
+    config.doppler.sweep = sweep;
+    return config;
+}
+
+TEST(Doppler, TenMetresPerSecondShiftsAbout6Point4Bins)
+{
+    // dR = f_c v_r T / B = 76.5e9 * 10 * 1.25e-3 / 967.07e6 = 0.989 m.
+    const DopplerRangeBias bias(dopplerConfig("up"));
+    EXPECT_NEAR(bias.offsetForRadialSpeedM(10.0), 0.98886, 1e-4);
+    EXPECT_NEAR(bias.offsetForRadialSpeedM(10.0) / 0.155, 6.38, 0.01);
+
+    EXPECT_NEAR(DopplerRangeBias(dopplerConfig("down")).offsetForRadialSpeedM(10.0),
+                -0.98886, 1e-4);
+    EXPECT_EQ(DopplerRangeBias(dopplerConfig("triangle")).offsetForRadialSpeedM(10.0),
+              0.0);
+}
+
+TEST(Doppler, MovingTargetShiftsInRangeButKeepsItsPower)
+{
+    // Plate at 300 m moving away (towards -Z) at 10 m/s.
+    Box plate = plateAt(300.0);
+    plate.velocity = {0.0, 0.0, -10.0};
+
+    const AzimuthProfile still = scanBoresight(mas10Config(), {plate}).profiles.front();
+    const AzimuthProfile up = scanBoresight(dopplerConfig("up"), {plate}).profiles.front();
+    const AzimuthProfile down = scanBoresight(dopplerConfig("down"), {plate}).profiles.front();
+    const AzimuthProfile triangle =
+        scanBoresight(dopplerConfig("triangle"), {plate}).profiles.front();
+
+    EXPECT_NEAR(centroidM(up, 0.155) - centroidM(still, 0.155), 0.989, 0.08);
+    EXPECT_NEAR(centroidM(down, 0.155) - centroidM(still, 0.155), -0.989, 0.08);
+    EXPECT_EQ(triangle.bins, still.bins);
+
+    EXPECT_NEAR(profilePowerOf(up) / profilePowerOf(still), 1.0, 1e-12);
+}
+
+TEST(Doppler, CrossingTargetBarelyShifts)
+{
+    // Moving sideways: radial speed only from the ray's small angle.
+    Box plate = plateAt(300.0);
+    plate.velocity = {10.0, 0.0, 0.0};
+
+    const AzimuthProfile still = scanBoresight(mas10Config(), {plate}).profiles.front();
+    const AzimuthProfile up = scanBoresight(dopplerConfig("up"), {plate}).profiles.front();
+
+    EXPECT_LT(std::abs(centroidM(up, 0.155) - centroidM(still, 0.155)), 0.02);
+}
+
+TEST(ConfigValidation, RejectsInvalidDoppler)
+{
+    FmcwRadarConfig bad = dopplerConfig("sideways");
+    EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
+
+    bad = dopplerConfig("up");
+    bad.doppler.chirpDurationS = 0.0;
+    EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
 }
 
 }  // namespace

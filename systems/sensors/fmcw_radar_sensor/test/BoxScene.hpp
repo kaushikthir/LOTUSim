@@ -114,6 +114,7 @@ public:
             hit.objectId = box.objectId;
             hit.objectName = box.name;
             hit.modelName = box.name;
+            hit.velocity = box.velocity;
         }
 
         return found;

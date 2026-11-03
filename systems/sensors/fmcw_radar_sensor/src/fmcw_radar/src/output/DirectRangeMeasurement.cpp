@@ -42,8 +42,14 @@ void DirectRangeMeasurement::process(
             continue;
         }
 
+        const double binRangeM = contribution.rangeM + contribution.rangeOffsetM;
+
+        if (!(binRangeM >= 0.0)) {
+            continue;
+        }
+
         const std::size_t bin =
-            static_cast<std::size_t>(std::floor(contribution.rangeM / rangeBinSizeM_));
+            static_cast<std::size_t>(std::floor(binRangeM / rangeBinSizeM_));
 
         if (bin >= profile.bins.size()) {
             continue;

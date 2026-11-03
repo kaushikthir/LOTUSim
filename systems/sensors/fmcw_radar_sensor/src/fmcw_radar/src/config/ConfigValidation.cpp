@@ -115,6 +115,19 @@ FmcwRadarConfig resolveAndValidate(const FmcwRadarConfig& config)
             "weather fog_temperature_c must be -40..50 C");
     }
 
+    if (resolved.doppler.enabled) {
+        const DopplerConfig& d = resolved.doppler;
+
+        require(
+            d.sweep == "up" || d.sweep == "down" || d.sweep == "triangle",
+            "unknown doppler sweep \"" + d.sweep +
+                "\" (expected \"up\", \"down\" or \"triangle\")");
+
+        require(
+            d.chirpDurationS > 0.0 && d.bandwidthHz > 0.0,
+            "doppler chirp_duration_s and bandwidth_hz must be positive");
+    }
+
     const ClutterConfig& clutter = resolved.clutter;
 
     require(

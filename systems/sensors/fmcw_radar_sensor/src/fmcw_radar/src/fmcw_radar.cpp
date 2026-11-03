@@ -10,6 +10,7 @@
 #include <fmcw_radar/sampling/TargetedSampler.hpp>
 #include <fmcw_radar/scan/BeamGeometry.hpp>
 #include <fmcw_radar/scan/ScanController.hpp>
+#include <fmcw_radar/signal/DopplerRangeBias.hpp>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -47,6 +48,10 @@ FmcwRadar::FmcwRadar(const FmcwRadarConfig& config)
     noise_ = makeNoiseModel(config_);
     clutter_ = makeClutterModel(config_, *antenna_);
     measurement_ = makeMeasurementModel(config_);
+
+    if (config_.doppler.enabled) {
+        doppler_ = std::make_unique<DopplerRangeBias>(config_);
+    }
 
     /*
      * The antenna gain of a beam sample depends only on its offset
@@ -246,6 +251,11 @@ RadarFrame FmcwRadar::scanAzimuths(
                     {traceResult.surfaceHit.distanceM,
                      receivedPower,
                      areaDensity ? 1.0 : sample.weight});
+
+                if (doppler_) {
+                    rangeContributions.back().rangeOffsetM = doppler_->offsetM(
+                        traceResult.surfaceHit.velocity, ray.direction);
+                }
             }
 
 

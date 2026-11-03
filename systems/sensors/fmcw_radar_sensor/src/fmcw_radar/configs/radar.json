@@ -42,6 +42,13 @@
         "fog_temperature_c": 15.0
     },
 
+    "doppler": {                                // EXT-DOPPLER range bias, module M2.2 (path)
+        "enabled": false,                       // [false | true]  signal/DopplerRangeBias.cpp, fmcw_radar.cpp; needs hit velocity from [adapter]
+        "sweep": "up",                          // [up | down | triangle]  MAS10 sweep unknown (assumption)
+        "chirp_duration_s": 0.00125,            // MAS10 unknown; upper bound 400 az / 0.5 s (assumption)
+        "bandwidth_hz": 967072445.1612903       // c / (2 x 0.155 m), assumes bin = resolution
+    },
+
     "numerical_sampling": {
         "horizontal_half_span_deg": 2.7,        // sampling/GridBeamSampler.cpp, sampling/TargetedSampler.cpp
         "vertical_half_span_deg": 8.0,          // sampling/GridBeamSampler.cpp, sampling/TargetedSampler.cpp

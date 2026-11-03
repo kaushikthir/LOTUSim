@@ -16,10 +16,14 @@
 #include <gz/sim/Util.hh>
 #include <gz/sim/components/Name.hh>
 #include <gz/sim/components/Collision.hh>
+#include <gz/sim/components/AngularVelocity.hh>
 #include <gz/sim/components/Geometry.hh>
+#include <gz/sim/components/LinearVelocity.hh>
+#include <gz/sim/components/Link.hh>
 #include <gz/sim/components/Model.hh>
 #include <limits>
 #include <map>
+#include <unordered_map>
 #include <sdf/Element.hh>
 #include <stdexcept>
 #include <string>
@@ -30,6 +34,7 @@
 #include "fmcw_radar/FmcwRadarConfig.hpp"
 #include "fmcw_radar/config/ConfigLoader.hpp"
 #include "fmcw_radar/propagation/AtmosphericPropagation.hpp"
+#include "fmcw_radar/signal/DopplerRangeBias.hpp"
 
 namespace {
 
@@ -235,6 +240,48 @@ std::string ModelNameFromVisuals(const sdf::Model& model)
 }
 
 /*
+ * World-frame motion of a model, for EXT-DOPPLER: a point p moves at
+ * linear + angular x (p - origin). Read from the first link that carries
+ * WorldLinearVelocity (LOTUSim's physics interface enables it on each
+ * vessel's base link); zero for models without it (e.g. static ones).
+ */
+struct WorldMotion {
+    gz::math::Vector3d linear;
+    gz::math::Vector3d angular;
+    gz::math::Vector3d origin;
+};
+
+WorldMotion ModelWorldMotion(
+    gz::sim::Entity model,
+    const gz::sim::EntityComponentManager& ecm)
+{
+    WorldMotion motion;
+    motion.origin = gz::sim::worldPose(model, ecm).Pos();
+
+    for (const gz::sim::Entity link :
+         ecm.ChildrenByComponents(model, gz::sim::components::Link())) {
+        const auto* linear =
+            ecm.Component<gz::sim::components::WorldLinearVelocity>(link);
+
+        if (!linear) {
+            continue;
+        }
+
+        motion.linear = linear->Data();
+
+        if (const auto* angular =
+                ecm.Component<gz::sim::components::WorldAngularVelocity>(link)) {
+            motion.angular = angular->Data();
+        }
+
+        motion.origin = gz::sim::worldPose(link, ecm).Pos();
+        break;
+    }
+
+    return motion;
+}
+
+/*
  * Closed-surface check for a triangle soup (spec SCN-2). Vertices are
  * welded on a 10 um grid so split UV/normal seams count as shared.
  * A closed (watertight) mesh has every edge used by exactly two
@@ -437,6 +484,19 @@ bool FmcwRadarSensor::CustomSensorLoad(const sdf::Sensor& sensor_sdf)
                 fmcw_radar::weather::attenuationDbPerKm(loaded));
         } else {
             m_logger->info("FmcwRadarSensor [{}]: weather=off", m_sensor_name);
+        }
+
+        if (loaded.doppler.enabled) {
+            m_logger->info(
+                "FmcwRadarSensor [{}]: doppler range bias on: sweep {}, chirp {} s, "
+                "bandwidth {} Hz -> {:.3f} m per m/s (moving away)",
+                m_sensor_name,
+                loaded.doppler.sweep,
+                loaded.doppler.chirpDurationS,
+                loaded.doppler.bandwidthHz,
+                fmcw_radar::DopplerRangeBias(loaded).metresPerMps());
+        } else {
+            m_logger->info("FmcwRadarSensor [{}]: doppler=off", m_sensor_name);
         }
 
         m_logger->info(
@@ -782,6 +842,24 @@ void FmcwRadarSensor::RefreshSceneInstances(
     const gz::math::Matrix3d radar_to_world =
         gz::math::Matrix3d(sensor_world_pose.Rot()) * radar_to_sensor;
 
+    const gz::math::Matrix3d world_to_radar = radar_to_world.Transposed();
+
+    /*
+     * EXT-DOPPLER: velocities relative to the radar's own (inertial)
+     * velocity. The platform's rotation does not change ranges, so no
+     * rotating-frame term is needed for the radial speed.
+     */
+    const bool track_motion = m_radar_model && m_radar_model->config().doppler.enabled;
+    std::unordered_map<gz::sim::Entity, WorldMotion> model_motion;
+    gz::math::Vector3d radar_velocity;
+
+    if (track_motion) {
+        const WorldMotion platform = ModelWorldMotion(
+            gz::sim::topLevelModel(m_vessel_entity, ecm), ecm);
+        radar_velocity = platform.linear +
+                         platform.angular.Cross(sensor_world_pose.Pos() - platform.origin);
+    }
+
     ecm.Each<gz::sim::components::Collision, gz::sim::components::Geometry>(
         [&](const gz::sim::Entity& collision_entity,
             const gz::sim::components::Collision*,
@@ -822,6 +900,21 @@ void FmcwRadarSensor::RefreshSceneInstances(
             instance.centreRadar = instance.rotation.Transposed() *
                                    (geometry.boundsCentre - instance.translation);
             instance.radius = geometry.boundsRadius;
+
+            if (track_motion) {
+                auto motion = model_motion.find(owner_model);
+                if (motion == model_motion.end()) {
+                    motion = model_motion
+                                 .emplace(owner_model, ModelWorldMotion(owner_model, ecm))
+                                 .first;
+                }
+
+                instance.linearVelocity =
+                    world_to_radar * (motion->second.linear - radar_velocity);
+                instance.angularVelocity = world_to_radar * motion->second.angular;
+                instance.motionOrigin =
+                    world_to_radar * (motion->second.origin - sensor_world_pose.Pos());
+            }
 
             m_instances.push_back(instance);
             m_triangle_count += geometry.triangles.size();
@@ -1042,6 +1135,12 @@ bool FmcwRadarSensor::TraceOne(
     hit.distanceM = nearest_distance;
     hit.position = {hit_position.X(), hit_position.Y(), hit_position.Z()};
     hit.normal = {hit_normal.X(), hit_normal.Y(), hit_normal.Z()};
+
+    const gz::math::Vector3d hit_velocity =
+        nearest_instance->linearVelocity +
+        nearest_instance->angularVelocity.Cross(
+            hit_position - nearest_instance->motionOrigin);
+    hit.velocity = {hit_velocity.X(), hit_velocity.Y(), hit_velocity.Z()};
 
     const CollisionGeometry& source = *nearest_instance->geometry;
 

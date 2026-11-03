@@ -15,6 +15,12 @@ struct RangeContribution {
     double receivedPowerW{0.0};
 
     double sampleWeight{0.0};
+
+    /*
+     * Shift applied only when choosing the range bin (EXT-DOPPLER range
+     * bias); power and carrier phase keep the true rangeM.
+     */
+    double rangeOffsetM{0.0};
 };
 
 /*

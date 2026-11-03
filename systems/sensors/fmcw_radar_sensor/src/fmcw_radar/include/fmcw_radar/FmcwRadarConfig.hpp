@@ -103,6 +103,35 @@ struct WeatherConfig {
     double fogTemperatureC{15.0};
 };
 
+struct DopplerConfig {
+    /*
+     * EXT-DOPPLER: a moving target's Doppler shift adds to the FMCW beat
+     * frequency, so it appears shifted in range
+     *
+     *     v_r = velocity . ray direction   (> 0 moving away)
+     *     f_D = -2 f_c v_r / c             (Richards 2014)
+     *     S   = B / T_chirp
+     *     dR  = -c f_D / (2 S) = f_c v_r / S   (up-chirp)
+     *
+     * Only the range bin moves; power uses the true range.
+     */
+    bool enabled{false};
+
+    /*
+     *     "up"        dR = +f_c v_r / S (receding targets look farther)
+     *     "down"      dR = -f_c v_r / S
+     *     "triangle"  up and down sweeps average out: dR = 0
+     */
+    std::string sweep{"up"};
+
+    // MAS10 chirp unknown. 1.25 ms = upper bound from 400 azimuths in
+    // 0.5 s with one chirp each (lit review); an assumption.
+    double chirpDurationS{1.25e-3};
+
+    // B = c / (2 dR) for the 0.155 m bins, assuming bin = resolution.
+    double bandwidthHz{967072445.1612903};
+};
+
 struct WaveformConfig {
     /*
      * Linear FMCW waveform and range-processing configuration.
@@ -260,6 +289,8 @@ struct FmcwRadarConfig {
     // ========================================================
 
     WeatherConfig weather;
+
+    DopplerConfig doppler;
 
     // EXT-SURF parameters: diffuse A, specular D, exponent n, R_eff.
     double surfDiffuse{0.05};

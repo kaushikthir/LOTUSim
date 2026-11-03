@@ -17,6 +17,7 @@ class IBeamSampler;
 class INoiseModel;
 class IClutterModel;
 class IMeasurementModel;
+class DopplerRangeBias;
 
 class FmcwRadar {
 public:
@@ -81,6 +82,9 @@ private:
     std::unique_ptr<INoiseModel> noise_;
     std::unique_ptr<IClutterModel> clutter_;
     std::unique_ptr<IMeasurementModel> measurement_;
+
+    // EXT-DOPPLER; null when off.
+    std::unique_ptr<DopplerRangeBias> doppler_;
 
     // Antenna power gain of each beam sample; constant across azimuths.
     std::vector<double> sampleGains_;

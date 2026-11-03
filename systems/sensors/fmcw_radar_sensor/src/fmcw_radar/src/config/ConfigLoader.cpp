@@ -149,6 +149,20 @@ FmcwRadarConfig loadRadarConfig(const std::string& filename)
     }
 
     // ========================================================
+    // DOPPLER RANGE BIAS (EXT-DOPPLER)
+    // ========================================================
+
+    if (j.contains("doppler")) {
+        const auto& doppler = j.at("doppler");
+        DopplerConfig& d = config.doppler;
+
+        d.enabled = doppler.value("enabled", d.enabled);
+        d.sweep = doppler.value("sweep", d.sweep);
+        d.chirpDurationS = doppler.value("chirp_duration_s", d.chirpDurationS);
+        d.bandwidthHz = doppler.value("bandwidth_hz", d.bandwidthHz);
+    }
+
+    // ========================================================
     // NUMERICAL SAMPLING
     // ========================================================
 

@@ -119,6 +119,15 @@ private:
         gz::math::Vector3d translation;
         gz::math::Vector3d centreRadar;
         double radius{0.0};
+
+        /*
+         * Motion of the owning model relative to the radar, radar frame
+         * (EXT-DOPPLER): a point p moves at linearVelocity +
+         * angularVelocity x (p - motionOrigin). Zero when unknown.
+         */
+        gz::math::Vector3d linearVelocity;
+        gz::math::Vector3d angularVelocity;
+        gz::math::Vector3d motionOrigin;
     };
 
     struct RotationTiming {

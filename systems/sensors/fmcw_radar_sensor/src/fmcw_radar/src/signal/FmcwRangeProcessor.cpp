@@ -261,7 +261,8 @@ void FmcwRangeProcessor::process(
         /*
          * Fractional FFT-bin location of this target.
          */
-        const double targetBin = contribution.rangeM / rangeBinSpacingM_;
+        const double targetBin =
+            (contribution.rangeM + contribution.rangeOffsetM) / rangeBinSpacingM_;
 
         if (!measuredKernel_.empty()) {
             // Centred on the return's own floor(R / dR) bin, as V0.

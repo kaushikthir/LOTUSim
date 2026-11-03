@@ -51,6 +51,7 @@ add_library(
     src/output/DirectRangeMeasurement.cpp
 
     src/signal/FmcwRangeProcessor.cpp
+    src/signal/DopplerRangeBias.cpp
 
 
     src/antenna/TabulatedAntennaPattern.cpp
