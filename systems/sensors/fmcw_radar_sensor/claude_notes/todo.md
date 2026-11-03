@@ -1,5 +1,11 @@
 # To do
 
+## Next from the canonical-shape test (proposed, not agreed)
+
+- Test 2: MATLAB physical-optics RCS of a vessel mesh (try a small object first;
+  77 GHz may need too fine a mesh). Would give aspect tables independent of SURF.
+- Decide how to fix flat-surface brightness: PO facet term vs aspect tables.
+
 ## Extensions task (branch `radar-extensions`) — done 2026-11-03
 
 All four built, off by default, 71 tests + regression pass. Open:

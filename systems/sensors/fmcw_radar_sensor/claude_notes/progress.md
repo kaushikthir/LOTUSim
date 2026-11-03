@@ -1,5 +1,20 @@
 # Progress (newest first)
 
+## 2026-11-03 (late night) — canonical-shape test (sim only, MATLAB reference)
+
+- MATLAB R2026a available (Radar, Phased Array, Antenna, RF toolboxes licensed).
+  `rcssphere/rcsdisc/rcscylinder` match textbook formulas to 0.1 %.
+- radar_lab: `scenes/canonical/*.stl`, `aspect_tool/canonical_rcs`,
+  `tools/canonical.py` -> results/canonical_2026-11/ (README has the table).
+- **Finding:** SURF's RCS is capped at ~area (incoherent, area-proportional);
+  flat faces/corners return 4 pi A^2/lambda^2. SURF today is 9 dB low on a
+  sphere, 52 dB low on a face-on disc, 37 dB on a cylinder, 54-56 dB on corner
+  reflectors (with multipath). Best single SURF fit still 15 dB RMS. Likely main
+  cause of "ships 20-30 dB too faint". Options: physical-optics facet term, or
+  aspect RCS from MATLAB PO (test 2, not started).
+- Correction: the lab's trihedral is square-faced: 12 pi a^4/lambda^2 =
+  153,000 m^2 (51.9 dBsm) for 0.5 m, not the 17,000 m^2 (triangular) quoted earlier.
+
 ## 2026-11-03 (night) — PPI pictures and accuracy scorecard (lab)
 
 - Bench now passes per-target name, bow, position, speed (`"name"`, `"speed_mps"`);
