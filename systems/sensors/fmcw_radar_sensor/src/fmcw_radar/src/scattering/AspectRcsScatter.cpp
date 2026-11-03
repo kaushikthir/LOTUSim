@@ -128,7 +128,15 @@ double AspectRcsScatter::radarCrossSectionM2(const ScatterQuery& query) const
 {
     const Entry& entry = entryFor(query.hit);
 
-    const double psi = aspectDeg(query.hit.modelForward, query.returnDirection);
+    /*
+     * One aspect per vessel: seen from its origin when known, so every
+     * ray on the hull reads the same table row; else along this ray.
+     */
+    const Vec3& p = query.hit.modelPosition;
+    const bool knownPosition = p.x != 0.0 || p.y != 0.0 || p.z != 0.0;
+    const Vec3 towardsRadar = knownPosition ? -p : query.returnDirection;
+
+    const double psi = aspectDeg(query.hit.modelForward, towardsRadar);
 
     return psi < 0.0 ? entry.mean : interpolate(entry.table, psi);
 }

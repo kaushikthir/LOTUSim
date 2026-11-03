@@ -303,12 +303,17 @@ TEST(AspectRcs, VesselPowerIndependentOfRayCount)
     EXPECT_GE(b.timing.hitCount, 5000u);
     EXPECT_NEAR(framePower(a) / framePower(b), 1.0, 0.01);
 
-    // Radar equation for a 100 m^2 point target at 400 m on boresight.
+    // Radar equation for a 100 m^2 point target at 400 m on boresight,
+    // with a constant-gain antenna (the MAS10 table already drops
+    // ~0.1 dB within the cube's 0.07 deg).
+    FmcwRadarConfig flat = many;
+    flat.antennaModel = "constant";
+    flat.horizontalSampleSpanDeg = 0.9;
     const double lambda = 299792458.0 / 76.5e9;
-    const double expected = few.transmitPowerW * few.boresightGainLinear *
-                            few.boresightGainLinear * lambda * lambda * 100.0 /
+    const double expected = flat.transmitPowerW * flat.boresightGainLinear *
+                            flat.boresightGainLinear * lambda * lambda * 100.0 /
                             (std::pow(4.0 * M_PI, 3) * std::pow(400.0, 4));
-    EXPECT_NEAR(framePower(b) / expected, 1.0, 0.02);
+    EXPECT_NEAR(framePower(scanBoresight(flat, {cube})) / expected, 1.0, 0.002);
 }
 
 TEST(AspectRcs, PowerFollowsTheTable)

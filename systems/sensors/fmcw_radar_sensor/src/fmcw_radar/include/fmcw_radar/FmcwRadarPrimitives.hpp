@@ -68,6 +68,13 @@ struct SurfaceHit {
      * (EXT-ASPECT). 0 when the scene does not know it.
      */
     Vec3 modelForward;
+
+    /*
+     * Position of the hit model's origin in the radar frame [m]
+     * (EXT-ASPECT: the aspect is taken from here, the same for every
+     * ray on the vessel). 0 when the scene does not know it.
+     */
+    Vec3 modelPosition;
 };
 /*
  * Result for one ray in a batched scene query.

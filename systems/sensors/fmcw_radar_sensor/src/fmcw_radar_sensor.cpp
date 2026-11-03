@@ -486,6 +486,15 @@ bool FmcwRadarSensor::CustomSensorLoad(const sdf::Sensor& sensor_sdf)
             m_logger->info("FmcwRadarSensor [{}]: weather=off", m_sensor_name);
         }
 
+        if (loaded.scatteringModel == "aspect_rcs") {
+            m_logger->info(
+                "FmcwRadarSensor [{}]: aspect_rcs: default table {} rows, {} model "
+                "table(s); bow = model +X (assumption)",
+                m_sensor_name,
+                loaded.aspectRcs.defaultTable.size(),
+                loaded.aspectRcs.models.size());
+        }
+
         if (loaded.doppler.enabled) {
             m_logger->info(
                 "FmcwRadarSensor [{}]: doppler range bias on: sweep {}, chirp {} s, "
@@ -851,6 +860,10 @@ void FmcwRadarSensor::RefreshSceneInstances(
      */
     const bool track_motion = m_radar_model && m_radar_model->config().doppler.enabled;
     std::unordered_map<gz::sim::Entity, WorldMotion> model_motion;
+
+    // EXT-ASPECT: bow = model +X (Gazebo convention; ASSUMPTION per mesh).
+    const bool track_aspect =
+        m_radar_model && m_radar_model->config().scatteringModel == "aspect_rcs";
     gz::math::Vector3d radar_velocity;
 
     if (track_motion) {
@@ -914,6 +927,15 @@ void FmcwRadarSensor::RefreshSceneInstances(
                 instance.angularVelocity = world_to_radar * motion->second.angular;
                 instance.motionOrigin =
                     world_to_radar * (motion->second.origin - sensor_world_pose.Pos());
+            }
+
+            if (track_aspect) {
+                const gz::math::Pose3d model_world_pose =
+                    gz::sim::worldPose(owner_model, ecm);
+                instance.bow = world_to_radar *
+                               model_world_pose.Rot().RotateVector(gz::math::Vector3d::UnitX);
+                instance.modelOrigin =
+                    world_to_radar * (model_world_pose.Pos() - sensor_world_pose.Pos());
             }
 
             m_instances.push_back(instance);
@@ -1141,6 +1163,11 @@ bool FmcwRadarSensor::TraceOne(
         nearest_instance->angularVelocity.Cross(
             hit_position - nearest_instance->motionOrigin);
     hit.velocity = {hit_velocity.X(), hit_velocity.Y(), hit_velocity.Z()};
+
+    const gz::math::Vector3d& bow = nearest_instance->bow;
+    const gz::math::Vector3d& model_origin = nearest_instance->modelOrigin;
+    hit.modelForward = {bow.X(), bow.Y(), bow.Z()};
+    hit.modelPosition = {model_origin.X(), model_origin.Y(), model_origin.Z()};
 
     const CollisionGeometry& source = *nearest_instance->geometry;
 

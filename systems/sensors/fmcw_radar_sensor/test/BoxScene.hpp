@@ -116,6 +116,7 @@ public:
             hit.modelName = box.name;
             hit.velocity = box.velocity;
             hit.modelForward = box.knownBow ? toWorld(Vec3{0.0, 0.0, -1.0}) : Vec3{};
+            hit.modelPosition = box.centre;
         }
 
         return found;

@@ -128,6 +128,13 @@ private:
         gz::math::Vector3d linearVelocity;
         gz::math::Vector3d angularVelocity;
         gz::math::Vector3d motionOrigin;
+
+        /*
+         * Owning model's bow (+X, unit) and origin in the radar frame
+         * (EXT-ASPECT). Zero when aspect RCS is off.
+         */
+        gz::math::Vector3d bow;
+        gz::math::Vector3d modelOrigin;
     };
 
     struct RotationTiming {
