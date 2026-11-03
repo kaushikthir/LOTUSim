@@ -87,6 +87,8 @@ private:
     const IAntennaPattern& antenna_;
 
     double wavelengthM_;
+    // EXT-WEATHER one-way attenuation [dB/km]; 0 when off.
+    double weatherDbPerKm_;
     double averageWaveHeightM_;
     double windSpeedMps_;
     double floorW_;

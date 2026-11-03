@@ -55,6 +55,20 @@ and checked by `config/ConfigValidation.cpp`.
 | `clutter.*` (other keys) | — | sea clutter tuning, unused while off | `clutter/SeaClutter.cpp` |
 | `waveform.*` | — | only for `psf: hann` | `signal/FmcwRangeProcessor.cpp` |
 
+## Extensions added 2026-11 (all off; each has its own switch)
+
+With every switch below off, the output is bit-identical to the version
+before they were added (checked by `test/test_regression.cpp`).
+
+| Key | Default | What it does | Options | Used in |
+|---|---|---|---|---|
+| `weather.enabled` | false | rain / fog / gas weaken every path (EXT-WEATHER) | true/false | `propagation/AtmosphericPropagation.cpp`, `clutter/SeaClutter.cpp` |
+| `weather.gas_db_per_km` | 0.35 | oxygen + water vapour, one way | dB/km; 0.35 normal, 0.96 humid tropics (ITU-R P.676) | same |
+| `weather.rain_rate_mm_h` | 0 | rain rate | mm/h; 5 moderate, 20 heavy | same |
+| `weather.rain_k` / `rain_alpha` | 1.1253 / 0.7188 | rain law k·R^α at 76.5 GHz (ITU-R P.838-3) | H as given; V 1.1208 / 0.7082 | same |
+| `weather.fog_liquid_water_g_m3` | 0 | fog water content | g/m³; 0.05 moderate, 0.5 thick | same |
+| `weather.fog_temperature_c` | 15 | fog temperature (ITU-R P.840) | −40…50 °C | same |
+
 ## Refused combinations
 
 - `coherent` without `phase: true`

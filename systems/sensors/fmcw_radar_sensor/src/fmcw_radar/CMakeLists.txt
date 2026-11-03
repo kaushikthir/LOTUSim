@@ -56,6 +56,7 @@ add_library(
     src/antenna/TabulatedAntennaPattern.cpp
 
     src/propagation/FreeSpacePropagation.cpp
+    src/propagation/AtmosphericPropagation.cpp
 
     src/scattering/ConstantRcsScatter.cpp
     src/scattering/SurfScatter.cpp

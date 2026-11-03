@@ -1,0 +1,166 @@
+/*
+ * Unit tests for the path and target extensions added 2026-11:
+ * EXT-WEATHER, EXT-DOPPLER, EXT-ASPECT, EXT-MPATH.
+ *
+ * Radar frame: +X right, +Y up, -Z forward (azimuth 0 = boresight).
+ */
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <numeric>
+#include <stdexcept>
+#include <vector>
+
+#include "BoxScene.hpp"
+#include "fmcw_radar/antenna/ConstantAntennaPattern.hpp"
+#include "fmcw_radar/clutter/SeaClutter.hpp"
+#include "fmcw_radar/fmcw_radar.hpp"
+#include "fmcw_radar/propagation/AtmosphericPropagation.hpp"
+#include "fmcw_radar/propagation/FreeSpacePropagation.hpp"
+
+namespace {
+
+using namespace fmcw_radar;
+using fmcw_radar::test::Box;
+using fmcw_radar::test::BoxScene;
+
+double framePower(const RadarFrame& frame)
+{
+    double total = 0.0;
+    for (const AzimuthProfile& profile : frame.profiles) {
+        total += std::accumulate(profile.bins.begin(), profile.bins.end(), 0.0);
+    }
+    return total;
+}
+
+// MAS10-like settings: tabulated antenna, SURF, targeted rays, direct cells.
+FmcwRadarConfig mas10Config()
+{
+    FmcwRadarConfig config;
+    config.carrierFrequencyHz = 76.5e9;
+    config.antennaModel = "mas10_estimated";
+    config.scatteringModel = "surf";
+    config.samplingMode = "targeted";
+    config.horizontalSampleSpanDeg = 2.7;
+    config.verticalSampleSpanDeg = 8.0;
+    config.horizontalSamples = 55;
+    config.verticalSamples = 81;
+    return config;
+}
+
+// Boresight azimuth only.
+RadarFrame scanBoresight(const FmcwRadarConfig& config, const std::vector<Box>& boxes)
+{
+    const FmcwRadar radar(config);
+    const BoxScene scene(boxes);
+    return radar.scanAzimuths(scene, RadarPose{}, 0.0, 0, 1);
+}
+
+// A 4 m x 4 m plate facing the radar, front face at rangeM.
+Box plateAt(double rangeM)
+{
+    return {{0.0, 0.0, -(rangeM + 0.1)}, {2.0, 2.0, 0.1}, 0.0, 1, "plate"};
+}
+
+// ------------------------------------------------------------
+// EXT-WEATHER
+// ------------------------------------------------------------
+
+TEST(Weather, ZeroWeatherEqualsFreeSpaceExactly)
+{
+    const FreeSpacePropagation freeSpace;
+    const AtmosphericPropagation still(0.0);
+
+    for (double range : {0.5, 10.0, 155.3, 999.9}) {
+        EXPECT_EQ(still.oneWayFactor(range, 76.5e9),
+                  freeSpace.oneWayFactor(range, 76.5e9));
+    }
+
+    // Whole radar: switched on with no gas, rain or fog changes nothing.
+    FmcwRadarConfig config = mas10Config();
+    const RadarFrame off = scanBoresight(config, {plateAt(300.0)});
+
+    config.weather.enabled = true;
+    config.weather.gasDbPerKm = 0.0;
+    const RadarFrame on = scanBoresight(config, {plateAt(300.0)});
+
+    EXPECT_GT(framePower(off), 0.0);
+    EXPECT_EQ(off.profiles.front().bins, on.profiles.front().bins);
+}
+
+TEST(Weather, TwentyMmPerHourRainOverOneKmCosts19Point4DbTwoWay)
+{
+    // ITU-R P.838-3, 76.5 GHz, horizontal: 1.1253 * 20^0.7188 = 9.69 dB/km.
+    EXPECT_NEAR(weather::rainDbPerKm(20.0, 1.1253, 0.7188), 9.693, 0.001);
+
+    FmcwRadarConfig config = mas10Config();
+    config.weather.enabled = true;
+    config.weather.gasDbPerKm = 0.0;
+    config.weather.rainRateMmH = 20.0;
+
+    const AtmosphericPropagation rain(weather::attenuationDbPerKm(config));
+    const FreeSpacePropagation freeSpace;
+
+    const double oneWay = rain.oneWayFactor(1000.0, 76.5e9) /
+                          freeSpace.oneWayFactor(1000.0, 76.5e9);
+    EXPECT_NEAR(-20.0 * std::log10(oneWay), 19.39, 0.01);
+
+    // Whole radar, plate at 500 m: 9.69 dB less.
+    const double dry = framePower(scanBoresight(mas10Config(), {plateAt(500.0)}));
+    const double wet = framePower(scanBoresight(config, {plateAt(500.0)}));
+    EXPECT_NEAR(10.0 * std::log10(dry / wet), 9.693, 0.01);
+}
+
+TEST(Weather, FogCoefficientMatchesItuP840)
+{
+    // Reference values from the itur package (ITU-R P.840).
+    EXPECT_NEAR(weather::fogCoefficient(76.5e9, 15.0), 2.896, 0.001);
+    EXPECT_NEAR(weather::fogCoefficient(76.5e9, 25.0), 2.486, 0.001);
+
+    FmcwRadarConfig config = mas10Config();
+    config.weather.enabled = true;
+    config.weather.gasDbPerKm = 0.35;
+    config.weather.fogLiquidWaterGM3 = 0.5;
+    EXPECT_NEAR(weather::attenuationDbPerKm(config), 0.35 + 0.5 * 2.896, 0.001);
+
+    config.weather.enabled = false;
+    EXPECT_EQ(weather::attenuationDbPerKm(config), 0.0);
+}
+
+TEST(Weather, SeaClutterGetsTheSameTwoWayLoss)
+{
+    FmcwRadarConfig config = mas10Config();
+    config.clutter.model = "sea_git";
+
+    const ConstantAntennaPattern antenna;
+    const SeaClutter dry(config, antenna);
+
+    config.weather.enabled = true;
+    config.weather.gasDbPerKm = 0.0;
+    config.weather.rainRateMmH = 20.0;
+    const SeaClutter wet(config, antenna);
+
+    const double range = 200.0;
+    const double ratio = wet.meanPowerW(range, 4.0, 0.0) / dry.meanPowerW(range, 4.0, 0.0);
+    EXPECT_NEAR(-10.0 * std::log10(ratio), 2.0 * 9.693 * 0.2, 0.01);
+}
+
+TEST(ConfigValidation, RejectsInvalidWeather)
+{
+    FmcwRadarConfig config = mas10Config();
+    config.weather.enabled = true;
+
+    FmcwRadarConfig bad = config;
+    bad.weather.rainRateMmH = -1.0;
+    EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
+
+    bad = config;
+    bad.weather.fogTemperatureC = 90.0;
+    EXPECT_THROW(FmcwRadar{bad}, std::invalid_argument);
+
+    // Invalid values are ignored while weather is off.
+    bad.weather.enabled = false;
+    EXPECT_NO_THROW(FmcwRadar{bad});
+}
+
+}  // namespace

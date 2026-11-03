@@ -100,6 +100,21 @@ FmcwRadarConfig resolveAndValidate(const FmcwRadarConfig& config)
             "must not be negative");
     }
 
+    if (resolved.weather.enabled) {
+        const WeatherConfig& w = resolved.weather;
+
+        require(
+            w.gasDbPerKm >= 0.0 && w.rainRateMmH >= 0.0 && w.rainK >= 0.0 &&
+                w.rainAlpha >= 0.0 && w.fogLiquidWaterGM3 >= 0.0,
+            "weather gas_db_per_km, rain_rate_mm_h, rain_k, rain_alpha and "
+            "fog_liquid_water_g_m3 must not be negative");
+
+        // P.840 water permittivity model; fog is liquid down to about -8 C.
+        require(
+            w.fogTemperatureC >= -40.0 && w.fogTemperatureC <= 50.0,
+            "weather fog_temperature_c must be -40..50 C");
+    }
+
     const ClutterConfig& clutter = resolved.clutter;
 
     require(

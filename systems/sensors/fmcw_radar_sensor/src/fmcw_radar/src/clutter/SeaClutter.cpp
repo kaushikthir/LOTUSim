@@ -2,6 +2,7 @@
 #include <cmath>
 #include <fmcw_radar/clutter/SeaClutter.hpp>
 #include <fmcw_radar/math/RadarMath.hpp>
+#include <fmcw_radar/propagation/AtmosphericPropagation.hpp>
 #include <limits>
 #include <stdexcept>
 
@@ -116,6 +117,7 @@ SeaClutter::SeaClutter(
     : config_(config)
     , antenna_(antenna)
     , wavelengthM_(math::wavelengthM(config.carrierFrequencyHz))
+    , weatherDbPerKm_(weather::attenuationDbPerKm(config))
 {
     const ClutterConfig& clutter = config_.clutter;
 
@@ -234,9 +236,17 @@ double SeaClutter::meanPowerW(
     const double fourPi = 4.0 * math::PI;
     const double boresightGain = config_.boresightGainLinear;
 
-    return config_.transmitPowerW * boresightGain * boresightGain * gain *
-           gain * wavelengthM_ * wavelengthM_ * sigma0 * area /
-           (fourPi * fourPi * fourPi * std::pow(rangeM, 4.0));
+    const double powerW =
+        config_.transmitPowerW * boresightGain * boresightGain * gain * gain *
+        wavelengthM_ * wavelengthM_ * sigma0 * area /
+        (fourPi * fourPi * fourPi * std::pow(rangeM, 4.0));
+
+    // EXT-WEATHER: the same two-way path loss as target returns.
+    if (weatherDbPerKm_ > 0.0) {
+        return powerW * std::pow(10.0, -2.0 * weatherDbPerKm_ * rangeM / 1e4);
+    }
+
+    return powerW;
 }
 
 void SeaClutter::prepareForHeight(double radarHeightM, std::size_t binCount)

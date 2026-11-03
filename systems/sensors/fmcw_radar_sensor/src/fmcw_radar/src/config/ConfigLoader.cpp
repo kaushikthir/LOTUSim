@@ -131,6 +131,24 @@ FmcwRadarConfig loadRadarConfig(const std::string& filename)
         assumptions.value("surf_reflectance", config.surfReflectance);
 
     // ========================================================
+    // WEATHER (EXT-WEATHER)
+    // ========================================================
+
+    if (j.contains("weather")) {
+        const auto& weather = j.at("weather");
+        WeatherConfig& w = config.weather;
+
+        w.enabled = weather.value("enabled", w.enabled);
+        w.gasDbPerKm = weather.value("gas_db_per_km", w.gasDbPerKm);
+        w.rainRateMmH = weather.value("rain_rate_mm_h", w.rainRateMmH);
+        w.rainK = weather.value("rain_k", w.rainK);
+        w.rainAlpha = weather.value("rain_alpha", w.rainAlpha);
+        w.fogLiquidWaterGM3 =
+            weather.value("fog_liquid_water_g_m3", w.fogLiquidWaterGM3);
+        w.fogTemperatureC = weather.value("fog_temperature_c", w.fogTemperatureC);
+    }
+
+    // ========================================================
     // NUMERICAL SAMPLING
     // ========================================================
 

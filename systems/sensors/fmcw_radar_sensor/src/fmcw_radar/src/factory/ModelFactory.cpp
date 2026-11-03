@@ -6,6 +6,7 @@
 #include <fmcw_radar/noise/NoNoise.hpp>
 #include <fmcw_radar/noise/ThermalNoise.hpp>
 #include <fmcw_radar/output/DirectRangeMeasurement.hpp>
+#include <fmcw_radar/propagation/AtmosphericPropagation.hpp>
 #include <fmcw_radar/propagation/FreeSpacePropagation.hpp>
 #include <fmcw_radar/sampling/GridBeamSampler.hpp>
 #include <fmcw_radar/scattering/ConstantRcsScatter.hpp>
@@ -34,7 +35,10 @@ std::unique_ptr<IAntennaPattern> makeAntennaPattern(
 std::unique_ptr<IPropagationModel> makePropagationModel(
     const FmcwRadarConfig& config)
 {
-    (void)config;
+    if (config.weather.enabled) {
+        return std::make_unique<AtmosphericPropagation>(
+            weather::attenuationDbPerKm(config));
+    }
 
     return std::make_unique<FreeSpacePropagation>();
 }

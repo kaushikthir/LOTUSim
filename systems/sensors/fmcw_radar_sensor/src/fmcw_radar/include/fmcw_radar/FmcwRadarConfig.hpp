@@ -75,6 +75,34 @@ struct ClutterConfig {
     std::uint64_t seed{2};
 };
 
+struct WeatherConfig {
+    /*
+     * EXT-WEATHER (lit review Sec. 5.3, Table 5): attenuation along
+     * each path, one way
+     *
+     *     F(R) = 1 / (4 pi R^2) * 10^(-alpha R_km / 10)
+     *
+     * (Thieling et al. 2021, eq. 9), alpha = gas + rain + fog [dB/km].
+     * Off: free space only.
+     */
+    bool enabled{false};
+
+    // Oxygen + water vapour [dB/km], ITU-R P.676 at 76.5 GHz, 1013 hPa,
+    // 15 C: 0.35 at 7.5 g/m^3 vapour, 0.96 at 20 g/m^3 (humid tropics).
+    double gasDbPerKm{0.35};
+
+    // Rain, ITU-R P.838-3: gamma = k R^alpha [dB/km], R in mm/h.
+    // At 76.5 GHz: H k 1.1253 alpha 0.7188; V k 1.1208 alpha 0.7082.
+    double rainRateMmH{0.0};
+    double rainK{1.1253};
+    double rainAlpha{0.7188};
+
+    // Fog / cloud, ITU-R P.840: gamma = K_l(f, T) M [dB/km],
+    // M = liquid water [g/m^3] (~0.05 moderate fog, ~0.5 thick fog).
+    double fogLiquidWaterGM3{0.0};
+    double fogTemperatureC{15.0};
+};
+
 struct WaveformConfig {
     /*
      * Linear FMCW waveform and range-processing configuration.
@@ -226,6 +254,12 @@ struct FmcwRadarConfig {
     std::string scatteringModel{"constant_rcs"};
 
     double constantRcsM2{10.0};
+
+    // ========================================================
+    // PROPAGATION
+    // ========================================================
+
+    WeatherConfig weather;
 
     // EXT-SURF parameters: diffuse A, specular D, exponent n, R_eff.
     double surfDiffuse{0.05};

@@ -116,6 +116,7 @@ if(BUILD_TESTING)
 
     ament_add_gtest(test_fmcw_radar
         test/test_fmcw_radar.cpp
+        test/test_extensions.cpp
     )
 
     target_link_libraries(test_fmcw_radar

@@ -29,6 +29,7 @@
 
 #include "fmcw_radar/FmcwRadarConfig.hpp"
 #include "fmcw_radar/config/ConfigLoader.hpp"
+#include "fmcw_radar/propagation/AtmosphericPropagation.hpp"
 
 namespace {
 
@@ -420,6 +421,22 @@ bool FmcwRadarSensor::CustomSensorLoad(const sdf::Sensor& sensor_sdf)
                 loaded.clutter.textureDriftMps,
                 loaded.clutter.sigma0OffsetDb,
                 loaded.clutter.seaSurfaceZM);
+        }
+
+        if (loaded.weather.enabled) {
+            m_logger->info(
+                "FmcwRadarSensor [{}]: weather on: gas {} dB/km, rain {} mm/h "
+                "(k {}, alpha {}), fog {} g/m^3 at {} C -> {:.3f} dB/km one way",
+                m_sensor_name,
+                loaded.weather.gasDbPerKm,
+                loaded.weather.rainRateMmH,
+                loaded.weather.rainK,
+                loaded.weather.rainAlpha,
+                loaded.weather.fogLiquidWaterGM3,
+                loaded.weather.fogTemperatureC,
+                fmcw_radar::weather::attenuationDbPerKm(loaded));
+        } else {
+            m_logger->info("FmcwRadarSensor [{}]: weather=off", m_sensor_name);
         }
 
         m_logger->info(

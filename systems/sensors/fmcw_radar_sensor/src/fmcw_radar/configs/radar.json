@@ -32,6 +32,16 @@
         "surf_reflectance": 1.0                 // scattering/SurfScatter.cpp
     },
 
+    "weather": {                                // EXT-WEATHER, module M2.2 (path)
+        "enabled": false,                       // [false | true]  propagation/AtmosphericPropagation.cpp, clutter/SeaClutter.cpp
+        "gas_db_per_km": 0.35,                  // ITU-R P.676, 76.5 GHz, 15 C: 0.35 (7.5 g/m3 vapour) | 0.96 (20 g/m3, humid)
+        "rain_rate_mm_h": 0.0,                  // 0 = dry; 5 moderate, 20 heavy, 50 downpour
+        "rain_k": 1.1253,                       // ITU-R P.838-3 at 76.5 GHz: H 1.1253 | V 1.1208 (MAS10 polarisation unknown)
+        "rain_alpha": 0.7188,                   // ITU-R P.838-3 at 76.5 GHz: H 0.7188 | V 0.7082
+        "fog_liquid_water_g_m3": 0.0,           // ITU-R P.840; 0.05 moderate fog, 0.5 thick fog
+        "fog_temperature_c": 15.0
+    },
+
     "numerical_sampling": {
         "horizontal_half_span_deg": 2.7,        // sampling/GridBeamSampler.cpp, sampling/TargetedSampler.cpp
         "vertical_half_span_deg": 8.0,          // sampling/GridBeamSampler.cpp, sampling/TargetedSampler.cpp
