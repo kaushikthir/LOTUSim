@@ -1,5 +1,10 @@
 # Progress (newest first)
 
+## 2026-11-03 (end) — one overview of the day
+
+- `radar_lab/results/OVERVIEW_2026-11.md`: extensions, lab sync, PPI table,
+  scorecard + blind spots, canonical test, proposed tests 2-5, open decisions.
+
 ## 2026-11-03 (late night) — canonical-shape test (sim only, MATLAB reference)
 
 - MATLAB R2026a available (Radar, Phased Array, Antenna, RF toolboxes licensed).

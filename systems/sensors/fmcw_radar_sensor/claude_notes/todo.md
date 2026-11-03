@@ -5,6 +5,8 @@
 - Test 2: MATLAB physical-optics RCS of a vessel mesh (try a small object first;
   77 GHz may need too fine a mesh). Would give aspect tables independent of SURF.
 - Decide how to fix flat-surface brightness: PO facet term vs aspect tables.
+- Also proposed: test 3 FMCW signal chain vs MATLAB, test 4 flicker vs Swerling,
+  test 5 multi-radar cost. Full list: radar_lab/results/OVERVIEW_2026-11.md.
 
 ## Extensions task (branch `radar-extensions`) — done 2026-11-03
 
