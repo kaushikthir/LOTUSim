@@ -12,7 +12,7 @@
 | Config reference / history | `configs/README.md` (what each key does), `configs/CONFIG_NOTES.md` (versions, lab results) |
 | Unit tests | `test/test_fmcw_radar.cpp` (49, all passing as of 2026-10-21) |
 | Recording tools | `tools/` (colraw.py, ais.py, match_ais.py, point_response.py, fit_range_psf.py) |
-| Offline lab (COLCON_IGNORE) | `~/lotusim_ws/radar_lab/` — `fmcw_radar/` is a **copy** of the library (STATIC+PIC; has drifted: its radar.json/notes differ), `bench/radar_bench.cpp`, `tools/` (lab.py, gallery.py, windfarm.py, fog.py…), `results/` |
+| Offline lab (COLCON_IGNORE) | `~/lotusim_ws/radar_lab/` — `fmcw_radar/` is a **copy** of the src library (STATIC+PIC; synced 2026-11-03, identical except CMakeLists — re-sync with `rsync -a --delete --exclude=/CMakeLists.txt <src>/fmcw_radar/ radar_lab/fmcw_radar/` and update the lab source list), `lab_tests` / `lab_regression` targets run the src tests against it, `aspect_tool/`, `bench/radar_bench.cpp`, `tools/` (lab.py, gallery.py, windfarm.py, fog.py…), `results/` |
 | MAS10 recordings | `~/lotusim_ws/coleraw_recordings/` |
 | Lit review (current) | `~/Downloads/radar_lit_review_revised.tex` (2026-10-21; the user pasted this version on 2026-10-26). Latest PDF `Radar_Lit_Review_9-3.pdf` (2026-10-22). Older drafts: `radar_simulation_methodologies_corrected_full.tex` (2026-10-01) and many `radar_review_*.tex` |
 | Technical report (LaTeX) | `~/lotusim_ws/radar_report/radar_report.tex` (no LaTeX installed locally) |

@@ -1,5 +1,18 @@
 # Progress (newest first)
 
+## 2026-11-03 (evening) — lab synced with src
+
+- Lab copy differed from pre-extension src only by the code src deleted on
+  10-21 (surface_gamma, sinc, DebugRecorder, RCS comment). Backed up to
+  `radar_lab/backups/2026-11-03_before_src_sync/` (library tgz, old bench
+  binary, old build dir, 17 configs), then mirrored src into the lab.
+- 17 lab configs used `surface_gamma` (incl. lab.py's ant_psf_spec32): converted
+  to the identical SURF form (A 0, D 1, n = exponent, R_eff = gamma).
+- Bench check: 6 configs x 4 targets (commando, box, cylinder, trihedral),
+  power and counts **identical** to the old lab build.
+- New lab targets `lab_tests` (71 pass) and `lab_regression` (hashes = src
+  baseline). Release-build multipath cost: +29 % (2), +30 % (3), +146 % (2 + sea).
+
 ## 2026-11-03 (later) — extensions finished
 
 - 2 aspect tests were the tests' fault / a real flaw: (1) MAS10 antenna table
