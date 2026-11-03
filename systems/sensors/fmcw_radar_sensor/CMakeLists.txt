@@ -126,6 +126,22 @@ if(BUILD_TESTING)
         PRIVATE
             FMCW_RADAR_SOURCE_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src/fmcw_radar/configs"
     )
+
+    # Bit-exact output check against a recorded baseline (new extensions off).
+    ament_add_gtest(test_fmcw_radar_regression
+        test/test_regression.cpp
+        TIMEOUT 600
+    )
+
+    target_link_libraries(test_fmcw_radar_regression
+        fmcw_radar::fmcw_radar
+    )
+
+    target_compile_definitions(test_fmcw_radar_regression
+        PRIVATE
+            FMCW_RADAR_SOURCE_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src/fmcw_radar/configs"
+            FMCW_RADAR_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/data"
+    )
 endif()
 
 ament_package()

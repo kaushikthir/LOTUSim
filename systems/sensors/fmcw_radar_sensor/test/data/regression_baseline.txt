@@ -1,0 +1,7 @@
+# scenario fnv1a64 nonzero_bins total_power_w
+radar_json 431fbc7d8c727c8d 3258 9.07445e-13
+radar_json_grid 43ce24298e1482be 3025 9.43116e-13
+v0_defaults 84cc38bb01cbd83d 309 3.32879e-12
+v0_max 00df7b460d8f8c52 309 5.16691e-13
+hann_coherent 3627665d2a3a6bdd 1730 1.62101e-12
+noise_clutter 1605d4dc77089b4f 2580800 6.07343e-12
