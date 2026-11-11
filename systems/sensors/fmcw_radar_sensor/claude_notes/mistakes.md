@@ -33,3 +33,14 @@
 - VS Code flags `//` comments in radar.json unless associated with jsonc
   (done in `.vscode/settings.json`). The loader accepts comments
   (`ignore_comments=true`), including end-of-line ones.
+
+## MATLAB / long runs (2026-11-11)
+- MATLAB started from Claude's shell dies when VS Code/Claude restarts (even setsid): use
+  `systemd-run --user --collect`, checkpoint chunks, one job per unit with MemoryMax.
+- Never leave a big job unattended without testing the real settings: rcs with 360 angles per call
+  needed 17-28 GB and both runs were OOM-killed within 5 min; the finisher then ran anyway.
+  Use 10 angles per call for 2M+ triangle ships; log exit codes.
+- MATLAB rcs opens a waitbar window per call that steals focus: run
+  `env -u DISPLAY -u WAYLAND_DISPLAY matlab -nodisplay -batch ...`.
+- MATLAB remesh MaxEdgeLength alone -> ~1 mm triangles -> NaN; always set MinEdgeLength.
+- LOTUSim .stl next to a .dae may be a placeholder cube; read model.sdf for the mesh actually used.

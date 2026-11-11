@@ -202,3 +202,13 @@ wood 0.002/0.6/0.3/70, glass 0.05/0.01/0.04/1900, **metal 0/1.0/1.0/2000**
   surfaces of different roughness. → the mirror-vs-matte shape (A, n).
   https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8122902/
 - 77 GHz sea backscatter at low incidence (MDPI Remote Sens. 17(1):116) → clutter only.
+
+## Simrad HALO20 (X-band reference radar, added 2026-11-11)
+
+Navico "Halo20, 20+ and 24 Dome Radars Installation Manual" 988-12307-003 (2019), p. 27
+(copy found at productimageserver.com/literature/installations/102852IN.pdf): X-band 9.4-9.5 GHz,
+horizontal polarisation, solid state pulse compression, 10 W peak (20+: 25 W), pulse 0.04-64 us,
+sweep bandwidth 48 MHz max, PRF 700-2400 Hz, min range 6 m, 24 NM (20+: 36 NM), beam 4.9 deg H x
+25 deg V (-3 dB), sidelobes below -18 dB within +-10 deg / -23 dB outside, NF < 5 dB, 20-24 rpm
+(20+: 20-60). Not stated: spoke count (2048 assumed, radar_pi), chirp shape, antenna gain.
+Lab use: `radar_lab/tools/halo20_*.py`, results in `radar_lab/results/halo20_2026-11/`.

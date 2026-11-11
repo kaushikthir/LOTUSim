@@ -1,5 +1,17 @@
 # To do
 
+## From 2026-11-11 (MATLAB RCS, HALO20 lab) — proposed, not agreed
+
+- Check the finished X-band tables (DTMB/FREMM/PHA) and the auto-rebuilt HALO20 pictures.
+- Resolve MATLAB vs Python PO (3-16 dB) on known shapes (plate, sphere, corners, NASA almond
+  9.92 GHz EMCC) before any 77 GHz tables (MATLAB can't mesh 77 GHz ships).
+- User: fix LOTUSim models (commando/pha bow -X, FREMM axis + no collision, DTMB upside down,
+  pha no visual, waterline) — asset changes in src, need OK.
+- Decide target radar for "realistic": MAS10, HALO20 or both; define metrics (objective E1);
+  MOANA dataset (HALO4 X-band + RAS6 W-band, same scenes) as reference.
+- Optional src: tapered (Gaussian) beam option for non-MAS10 antennas; X-band weather values.
+- Optional: ONERA match runs at 15 deg (ship2/ship3, ~35 min each), queued then paused.
+
 ## Next from the canonical-shape test (proposed, not agreed)
 
 - Test 2: MATLAB physical-optics RCS of a vessel mesh (try a small object first;

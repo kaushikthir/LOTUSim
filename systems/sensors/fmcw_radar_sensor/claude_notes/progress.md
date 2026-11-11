@@ -1,5 +1,49 @@
 # Progress (newest first)
 
+## 2026-11-11 — MATLAB ship RCS, X-band aspect tables, HALO20 lab pictures (offline, lab only)
+
+Nothing in src changed. Folders under `radar_lab/results/`.
+- `xband_ship_check_matlab_2026-11/` (MATLAB R2026a `rcs(platform, Solver="PO")`, 9.41 GHz HH, 0.5 deg):
+  plate vs exact formula within 0.3 dB at edge lambda (passed). Medians [MATLAB]:
+  commando 8 m 14.0 dBsm (VV 14.2), commando x5.6 = 45 m 34.7, FREMM x0.72 = 103 m 36.9.
+  vs Williams table: +4, +6, -0.1 dB. vs ONERA airborne (15 deg look-down) 48 m 41 / 105 m 50 dBsm:
+  equal to our mean / 13 dB above our median. MATLAB - Python PO = +3 to +16 dB, unexplained.
+  Traps found: default remesh makes ~1 mm triangles -> NaN (fix MinEdgeLength = edge/4);
+  UseFileAsMesh biased -3 / -9.5 dB; error depends on triangles per face, not edge/lambda
+  (2 m plate at 3 lambda: -0.28 dB).
+- `xband_rcs_tables_2026-11/`: X-band aspect_rcs tables for the 5 LOTUSim vessels, el 0.5 and 3 deg,
+  json in the sim's format (0-180 deg from model +X, mean over +-2 deg both sides). Finished so far:
+  WAM-V median 1.8 dBsm (Herselman RIBs 1-5 m2), commando 13.9; DTMB, FREMM, PHA running (ETA 18:30).
+- LOTUSim model problems found (not fixed, src): commando/pha bow at -X; FREMM long axis Y and no
+  collision; DTMB mesh z-down (keel up in Gazebo, gz-common confirms); pha = commando.dae x10, no
+  visual; .stl files beside commando/fremm are placeholders; waterline = model z 0 (commando keel at 0).
+  Fixed DAE reader (`dae_reader.py`: polylist, cm units).
+- HALO20 [Navico manual 988-12307-003 p.27]: 9.4-9.5 GHz, H pol, 10 W, 48 MHz sweep (3.12 m cells,
+  derived), 4.9 x 25 deg beam, sidelobes < -18 / -23 dB, NF < 5 dB, 20-24 rpm.
+  Lab: `tools/halo20_ppi.py` (config), `tools/halo20_look.py` (soft beam by azimuth convolution,
+  coherent speckle with 2.4 deg sub-beam, receiver noise after the beam), `tools/halo20_coast.py`
+  (invented coast: hills, cliff, breakwater, buildings, island; land = SURF in a separate run;
+  `coast/scene_3d.html` three.js viewer). With MATLAB tables WAM-V/commando are ~20 dB brighter
+  than SURF. Pictures look radar-like; land brightness uncalibrated; sidelobe shape assumed.
+
+## 2026-11-11 — X-band ship RCS ballpark (Cowork session, offline, lab only)
+
+- `radar_lab/results/xband_ship_check_2026-11/`: own physical-optics (PO) solver
+  `po.py` (exact triangle integral, two-sided facets, embree shadowing, perfect
+  metal, single bounce). Checked: square plate = textbook exactly; MATLAB disc
+  within 0.3 dB except deep nulls.
+- 9.41 GHz, 0.5 deg grazing, 0-360 deg in 0.1 deg. Medians vs published
+  (Williams 1978 table / Skolnik formula):
+  commando 8 m 10.6 dBsm (table 9 m fishing vessel 5-10 dBsm, on the edge);
+  commando x5.6 = 45 m 22.8 (small coaster 13-29, inside);
+  FREMM x0.72 = 103 m 20.6 (frigate 37-50, 16+ dB low);
+  FREMM 142 m 24.7 (Skolnik 6.7 kt 49 dBsm, about 25 dB low).
+- Likely why FREMM is low: stealth-shaped hull vs 1970s frigates in the table,
+  and PO has no deck/superstructure corner bounces. Not separated yet.
+- Found: `pha` mesh is a byte copy of commando.dae; `fremm` model.sdf has NO
+  collision, so the radar adapter cannot see it in Gazebo.
+- Checks the method on LOTUSim meshes, not the radar simulator. Not run in src.
+
 ## 2026-11-03 (end) — one overview of the day
 
 - `radar_lab/results/OVERVIEW_2026-11.md`: extensions, lab sync, PPI table,
