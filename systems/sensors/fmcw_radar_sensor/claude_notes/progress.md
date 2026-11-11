@@ -25,6 +25,10 @@ Nothing in src changed. Folders under `radar_lab/results/`.
   (invented coast: hills, cliff, breakwater, buildings, island; land = SURF in a separate run;
   `coast/scene_3d.html` three.js viewer). With MATLAB tables WAM-V/commando are ~20 dB brighter
   than SURF. Pictures look radar-like; land brightness uncalibrated; sidelobe shape assumed.
+- MAS10 version: `tools/mas10_coast.py` (lab radar.json = src, coast scaled x0.4 to fit 1 km, noise
+  5.2e-19 W added after). SURF ships faint as known; DTMB invisible (upside-down mesh); variant with
+  X-band tables x(76.5/9.41)^2 (+18 dB, ROUGH stand-in, flat-panel scaling) makes ships clear.
+  All picture scripts rerun automatically when the X-band table queue ends (unit xtab-halo20).
 
 ## 2026-11-11 — X-band ship RCS ballpark (Cowork session, offline, lab only)
 
