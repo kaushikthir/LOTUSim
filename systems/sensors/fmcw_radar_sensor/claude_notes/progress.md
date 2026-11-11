@@ -29,6 +29,11 @@ Nothing in src changed. Folders under `radar_lab/results/`.
   5.2e-19 W added after). SURF ships faint as known; DTMB invisible (upside-down mesh); variant with
   X-band tables x(76.5/9.41)^2 (+18 dB, ROUGH stand-in, flat-panel scaling) makes ships clear.
   All picture scripts rerun automatically when the X-band table queue ends (unit xtab-halo20).
+- W-band tables: MATLAB at 76.5 GHz NOT trustworthy on these meshes (2 m plate 14 dB low at any mesh;
+  faceted sphere 21-31 dB high: facets act as mirrors at 3.9 mm). So `results/wband_rcs_tables_2026-11/
+  convert_tables.py`: X-band table x (76.5/9.41)^n, n = 0.5 default (Skolnik sqrt(f), +4.6 dB, extrapolated
+  past ~9 GHz), n = 2 upper bound (+18.2 dB). mas10_coast.py variants 3 (sqrt f) and 4 (f^2).
+  DTMB upright bare hull X-band median 41.1 dBsm (Skolnik for ~8.4 kt [assumed] ~51 dBsm: no superstructure).
 
 ## 2026-11-11 — X-band ship RCS ballpark (Cowork session, offline, lab only)
 
