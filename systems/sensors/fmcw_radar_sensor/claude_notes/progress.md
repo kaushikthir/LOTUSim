@@ -211,3 +211,10 @@ Branch `radar-extensions` in `~/lotusim_ws/src/LOTUSim` (main untouched).
 - Small-target tracker (`small_targets.py`) failed (1,600+ noise tracks).
 
 Earlier history: `~/lotusim_ws/RADAR_HANDOFF.md` and `configs/CONFIG_NOTES.md`.
+
+## 2026-11-16: Ship RCS Explorer
+- https://claude.ai/artifact/UuiLraUXXU6cetsf3FUSpr: polar RCS around a top-down view of each ship plus
+  a rotatable 3D heat map, X and W bands. Built by radar_lab/results/rcs_viz_2026-11/make_viz_data.py
+  with po.py (exact coherent PO, z-buffer shadowing).
+- Finding: in a typical 5 deg sector the brightest 1% of triangles carry 80-97% of the echo. The
+  even spread of aspect_rcs over all hits is not realistic.

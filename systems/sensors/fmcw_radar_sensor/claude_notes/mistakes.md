@@ -44,3 +44,17 @@
   `env -u DISPLAY -u WAYLAND_DISPLAY matlab -nodisplay -batch ...`.
 - MATLAB remesh MaxEdgeLength alone -> ~1 mm triangles -> NaN; always set MinEdgeLength.
 - LOTUSim .stl next to a .dae may be a placeholder cube; read model.sdf for the mesh actually used.
+
+## 2026-11-16: MATLAB rcs PO is wrong with triangles larger than about lambda/2
+- I had blamed the faceted-sphere W-band error on "facets acting as mirrors". That was wrong. An exact
+  PO (phase integrated over each triangle, radar_lab/results/rcs_viz_2026-11/po.py) gives pi r^2
+  within 0.6 dB on the same spheres.
+- MATLAB on a smooth 5 cm sphere at 76.5 GHz (diag/edge_test.m), median error vs solver triangle size:
+  2 lambda +11.5 dB, 1 lambda +1.6, lambda/2 +0.6, lambda/4 +0.1.
+- "Large flat triangles OK" was tested only at the plate peak, where every triangle is in phase, so
+  that test could not show the error.
+- So every MATLAB ship table is inflated: triangles were about 3 lambda at X and 8-24 lambda at W.
+  Exact PO is 6-52 dB lower. The earlier "MATLAB matches the ONERA FREMM measurement" was a coincidence.
+- Exact single-bounce PO without the sea is far below real ships (bare DTMB median -11 dBsm at X), so
+  table values also need hull-sea and corner double bounces. The remaining far-field queue
+  (rcsff-matlab, plan_all.txt) uses the same coarse triangles; its results will be inflated too.

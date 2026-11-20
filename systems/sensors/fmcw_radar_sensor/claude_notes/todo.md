@@ -1,5 +1,23 @@
 # To do
 
+## From 2026-11-12 (lab findings) — noted, not acted on
+
+- **Sea does not block rays** (bench and, per bench comment, LOTUSim): with multipath off,
+  rays that go below the horizon pass through the sea and hit underwater hull/land.
+  Found because flipping DTMB upright changed nothing (same hits, same power).
+  Effect: ships slightly too big/bright, SURF counts underwater hull. Lab fix: in
+  BenchScene::traceNearest drop hits beyond the ray's sea-intersection distance. User: later.
+- **Coherent + aspect_rcs overcounts**: RCS table already is a coherent sum; re-summing its
+  even slices coherently gave ships +0.2..+8.5 dB total, +2..+16 dB peak (PHA worst).
+  Land (SURF) fine (-0.8 dB). ppi_realistic ships too bright. Fix: ships non-coherent, land
+  coherent; src: refuse/warn aspect_rcs + coherent. (tools/coherent_compare.py)
+- HALO20 sidelobes are published: -18 dB within +-10 deg, -23 dB outside (one-way, Navico IM
+  988-12307-006 p.22). Lab blur uses assumed -25/-30. Option: halo20Estimated antenna table.
+- DTMB: lab now uses radar_lab/assets/dtmb_upright.stl (tools/make_dtmb_upright.py);
+  LOTUSim asset still upside down (user: not now).
+- Readability rename: halo20_coast.py done (outputs bit-identical); halo20_look, halo20_ppi,
+  mas10_coast still to do.
+
 ## From 2026-11-11 (MATLAB RCS, HALO20 lab) — proposed, not agreed
 
 - Check the finished X-band tables (DTMB/FREMM/PHA) and the auto-rebuilt HALO20 pictures.
